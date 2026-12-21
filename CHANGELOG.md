@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.20.0](https://github.com/luisenriquecgongora/jefecito/compare/v0.19.0...v0.20.0) (2026-12-21)
+
+
+### Features
+
+* **cli:** [JEF-4CDF7730] add --agent filter and ultravision shim ([b560217](https://github.com/luisenriquecgongora/jefecito/commit/b560217a08cb29f542037890466d8acc30ed2b44))
+* **db:** [JEF-5D3BB9CA] add project_id to plan periods ([21ea5d0](https://github.com/luisenriquecgongora/jefecito/commit/21ea5d043ff17d7b5aa425e191a3a7acae8d850b))
+* **tauri:** add Workbench terminal daemon commands ([859c713](https://github.com/luisenriquecgongora/jefecito/commit/859c713c93aea8b7141671bc0290d4a42074275e))
+* **ui:** [JEF-4CDF7730] filter tickets by recommended agent ([188c88e](https://github.com/luisenriquecgongora/jefecito/commit/188c88e8c6d304da9056641bb9d842520eb8eb5d))
+* **ui:** [JEF-5D3BB9CA] add Project Timeline and All scope ([13920b3](https://github.com/luisenriquecgongora/jefecito/commit/13920b33b48fd09759da15e5b3f22c7d9b06b515))
+* **ui:** [JEF-878AB014] add Business management mode and preset ([c51b55c](https://github.com/luisenriquecgongora/jefecito/commit/c51b55c60196f899396eb982e3013aa76042d5ee))
+* **ui:** [JEF-B97116E8] wire Workbench, Timeline, filters and UltraVision UI ([7e2a1d1](https://github.com/luisenriquecgongora/jefecito/commit/7e2a1d1183b5d39420d9feeb01340dc73956b327))
+* **ui:** add VS Code-style bottom Workbench terminal ([d93d38c](https://github.com/luisenriquecgongora/jefecito/commit/d93d38c2c0d017b61cf204e3933e7423e24b6a8c))
+
 ## [0.19.0](https://github.com/luisenriquecgongora/jefecito/compare/v0.18.0...v0.19.0) (2026-12-17)
 
 
