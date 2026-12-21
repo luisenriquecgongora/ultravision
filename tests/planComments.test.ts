@@ -43,8 +43,8 @@ test("formatPlanCommentsPrompt includes only open comments with CLI instructions
   assert.match(prompt, /"use SQLite"/);
   assert.match(prompt, /Switch this to WAL mode/);
   assert.doesNotMatch(prompt, /PC-99999999/);
-  assert.match(prompt, /jefecito plan JEF-AAAA1111 --file/);
-  assert.match(prompt, /jefecito plan-comments JEF-AAAA1111 --resolve-all/);
+  assert.match(prompt, /ultravision plan JEF-AAAA1111 --file/);
+  assert.match(prompt, /ultravision plan-comments JEF-AAAA1111 --resolve-all/);
   assert.equal(formatPlanCommentsPrompt("JEF-AAAA1111", [resolved]), "");
 });
 
@@ -52,6 +52,6 @@ test("formatTerminalReviewLine builds a single-line instruction for running harn
   const line = formatTerminalReviewLine("JEF-AAAA1111", 3);
   assert.equal(line.includes("\n"), false);
   assert.match(line, /3 open review comments/);
-  assert.match(line, /jefecito plan-comments JEF-AAAA1111/);
+  assert.match(line, /ultravision plan-comments JEF-AAAA1111/);
   assert.match(line, /--resolve-all/);
 });

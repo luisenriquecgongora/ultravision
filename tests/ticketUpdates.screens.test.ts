@@ -8,8 +8,8 @@ const ctx: any = { project: null, statusMap: {}, events: [], gitHistory: [], app
 test("agent prompts ask for before/after screenshots on UI changes", () => {
   for (const mode of ["prompt", "continuation", "handoff", "coordinator"] as const) {
     const text = formatTaskCopyText(task, mode, ctx);
-    assert.ok(text.includes("jefecito shot add PLA-1 <before.png> --before"), mode);
-    assert.ok(text.includes("jefecito shot add PLA-1 <after.png> --after"), mode);
+    assert.ok(text.includes("ultravision shot add PLA-1 <before.png> --before"), mode);
+    assert.ok(text.includes("ultravision shot add PLA-1 <after.png> --after"), mode);
   }
-  assert.ok(!formatTaskCopyText(task, "ref", ctx).includes("jefecito shot"), "ref has no agent instructions");
+  assert.ok(!formatTaskCopyText(task, "ref", ctx).includes("ultravision shot"), "ref has no agent instructions");
 });

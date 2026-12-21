@@ -201,7 +201,7 @@ test("formatTaskCopyText continuation mode includes updates, commits, gate feedb
   assert.match(text, /## 4\. Approval Gates & Review Feedback/);
   assert.match(text, /Add unit tests before merging to master/);
   assert.match(text, /HARD STOP \(Human confirmation required\): main, master/);
-  assert.match(text, /jefecito note JEF-99AA11BB --append/);
+  assert.match(text, /ultravision note JEF-99AA11BB --append/);
 });
 
 test("formatRelativeTime handles recent and invalid timestamps gracefully", () => {
@@ -248,10 +248,10 @@ test("formatTaskCopyText uses project review pipeline columns and warns against 
     approvals: [],
   });
 
-  assert.match(promptText, /jefecito status JEF-99AA11BB review_in_branch/);
-  assert.match(promptText, /jefecito status JEF-99AA11BB review_in_local_dev/);
-  assert.match(promptText, /Do NOT run `jefecito done`/);
-  assert.doesNotMatch(promptText, /When done:\s+jefecito done/);
+  assert.match(promptText, /ultravision status JEF-99AA11BB review_in_branch/);
+  assert.match(promptText, /ultravision status JEF-99AA11BB review_in_local_dev/);
+  assert.match(promptText, /Do NOT run `ultravision done`/);
+  assert.doesNotMatch(promptText, /When done:\s+ultravision done/);
 
   const coordText = formatTaskCopyText(SAMPLE_TASK, "coordinator", {
     project: multiProject,
@@ -260,7 +260,7 @@ test("formatTaskCopyText uses project review pipeline columns and warns against 
     gitHistory: [],
     approvals: [],
   });
-  assert.match(coordText, /jefecito status JEF-99AA11BB review_in_local_dev --harness <agent> --actor <agent>/);
+  assert.match(coordText, /ultravision status JEF-99AA11BB review_in_local_dev --harness <agent> --actor <agent>/);
 });
 
 test("usage limits and hand-offs show in the ticket's updates", () => {

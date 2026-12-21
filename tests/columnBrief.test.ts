@@ -24,7 +24,7 @@ test("the column brief lists every ticket, the merge procedure, and forbids self
   for (const x of tickets) assert.ok(text.includes(`${x.id}: ${x.title}`), x.id);
   assert.ok(text.includes("PR web#3 (open CI failure)") && text.includes("[gate waiting: merge_prod -> main]"));
   assert.ok(text.includes("branch feat/a") === false && text.includes("PR web#1"), "a PR wins over the bare branch");
-  assert.ok(text.includes("jefecito gate request <ID> --gate merge_prod --branch master"), "first protected branch is the target");
+  assert.ok(text.includes("ultravision gate request <ID> --gate merge_prod --branch master"), "first protected branch is the target");
   assert.ok(text.includes("Never approve or reject a gate yourself"));
   assert.ok(text.includes("Never merge a ticket whose gate is not approved"));
   assert.deepEqual(briefForOtherTicket(text, col.id), [], "the terminal accepts it: it names its own column ticket");
