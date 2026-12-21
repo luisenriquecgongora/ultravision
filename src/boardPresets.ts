@@ -119,6 +119,23 @@ export const BOARD_PRESETS: BoardPreset[] = [
     terminalPreviewLines: 2,
   },
   {
+    key: "business",
+    label: "Business management",
+    forWhat: "Operations, client projects, launches & company goals: initiatives, briefs, timelines and visual boards without code chrome",
+    columns: withPositions([
+      col("backlog", "Pipeline", "#9AA3AD", "Incoming requests, opportunities and ideas."),
+      col("ready", "Planned", "#2F5DA9", "Approved and scheduled for execution."),
+      col("in_progress", "In Progress", "#C2410C", "Actively underway.", { wipLimit: 4 }),
+      col("blocked", "Waiting / Approval", "#B42318", "Waiting on client, vendor, or sign-off."),
+      col("review", "Review", "#805AD5", "Final quality, legal, or stakeholder review."),
+      col("done", "Completed", "#2F7A4F", "Delivered and closed.", { isDone: true }),
+      col("cancelled", "Archived / Lost", "#8B949E", "Paused, declined, or not moving forward.", { isCancelled: true }),
+    ]),
+    workflow: null,
+    disabledFeatures: ["git", "terminal", "gates"],
+    terminalPreviewLines: 0,
+  },
+  {
     key: "todos",
     label: "Personal todos",
     forWhat: "A simple to-do list: no repos, agents, branches or gates",

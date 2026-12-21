@@ -7,6 +7,7 @@ test("unknown or missing mode falls back to advanced", () => {
   assert.equal(parseAppMode(null), "advanced");
   assert.equal(parseAppMode("weird"), "advanced");
   assert.equal(parseAppMode("light"), "light");
+  assert.equal(parseAppMode("business"), "business");
 });
 
 test("advanced keeps the board's own features", () => {
@@ -32,6 +33,7 @@ test("light hidden features are real board features", () => {
 
 test("dev chrome shows only in advanced", () => {
   assert.equal(showsDevChrome("advanced"), true);
+  assert.equal(showsDevChrome("business"), false);
   assert.equal(showsDevChrome("light"), false);
 });
 
@@ -40,23 +42,28 @@ test("first run asks for a mode until one is stored", async () => {
   assert.equal(needsModeChoice(null), true);
   assert.equal(needsModeChoice(""), true);
   assert.equal(needsModeChoice("light"), false);
+  assert.equal(needsModeChoice("business"), false);
   assert.equal(needsModeChoice("advanced"), false);
-  assert.deepEqual(MODE_CHOICES.map(c => c.key), ["light", "advanced"]);
+  assert.deepEqual(MODE_CHOICES.map(c => c.key), ["light", "business", "advanced"]);
 });
 
-test("presets without Git suggest Light, the rest Advanced", async () => {
+test("presets suggest Business, Light, or Advanced appropriately", async () => {
   const { suggestedMode } = await import("../src/appMode.ts");
   const { findPreset } = await import("../src/boardPresets.ts");
+  assert.equal(suggestedMode(findPreset("business")), "business");
   assert.equal(suggestedMode(findPreset("todos")), "light");
   assert.equal(suggestedMode(findPreset("ecosystem")), "advanced");
   assert.equal(suggestedMode(findPreset("studies")), "advanced");
   assert.equal(suggestedMode(null), "advanced");
 });
 
-test("light uses plain words; advanced keeps the developer wording", async () => {
-  const { modeCopy } = await import("../src/appMode.ts");
+test("light, business, and advanced modes use tailored wording", async () => {
+  const { modeCopy, modeScopeLabel } = await import("../src/appMode.ts");
   assert.equal(modeCopy("light").subtitle, "task board");
   assert.ok(!/id|repo/.test(modeCopy("light").searchPlaceholder));
+  assert.equal(modeCopy("business").subtitle, "business hub");
+  assert.equal(modeScopeLabel("business", "epics", "Epics"), "Initiatives");
+  assert.equal(modeScopeLabel("business", "tasks", "Tasks"), "Operations");
   assert.equal(modeCopy("advanced").subtitle, "command board");
   assert.match(modeCopy("advanced").searchPlaceholder, /repo/);
 });
