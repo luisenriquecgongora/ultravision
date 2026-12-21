@@ -1,5 +1,5 @@
 ﻿#!/usr/bin/env python3
-"""Jefecito CLI - harness-agnostic task command board interface."""
+"""UltraVision CLI (formerly Jefecito) - harness-agnostic task command board interface."""
 import argparse, json, os, sqlite3, subprocess, sys, uuid, urllib.request, urllib.error
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -37,8 +37,8 @@ def filter_rows_by_agent(rows, agent):
     return [r for r in rows if normalize_agent_key(r.get("preferredHarness") or r.get("preferred_harness")) == want]
 
 def api_info():
-    url = os.environ.get("JEFECITO_API_URL")
-    token = os.environ.get("JEFECITO_API_TOKEN")
+    url = os.environ.get("ULTRAVISION_API_URL") or os.environ.get("JEFECITO_API_URL")
+    token = os.environ.get("ULTRAVISION_API_TOKEN") or os.environ.get("JEFECITO_API_TOKEN")
     info_path = db_path().parent / "api.json"
     if info_path.exists():
         try:
@@ -80,7 +80,7 @@ def init(conn):
     conn.executescript("""
     CREATE TABLE IF NOT EXISTS projects (
         id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
-        ticket_prefix TEXT NOT NULL DEFAULT 'JEF',
+        ticket_prefix TEXT NOT NULL DEFAULT 'ULT',
         created_at TEXT NOT NULL, updated_at TEXT NOT NULL, last_opened_at TEXT
     );
     CREATE TABLE IF NOT EXISTS project_paths (
@@ -120,7 +120,7 @@ def init(conn):
         conn.execute("ALTER TABLE project_paths ADD COLUMN is_primary INTEGER NOT NULL DEFAULT 0")
     projcols=[r[1] for r in conn.execute("PRAGMA table_info(projects)").fetchall()]
     if "ticket_prefix" not in projcols:
-        conn.execute("ALTER TABLE projects ADD COLUMN ticket_prefix TEXT NOT NULL DEFAULT 'JEF'")
+        conn.execute("ALTER TABLE projects ADD COLUMN ticket_prefix TEXT NOT NULL DEFAULT 'ULT'")
     if "workflow_policy" not in projcols:
         conn.execute("ALTER TABLE projects ADD COLUMN workflow_policy TEXT NOT NULL DEFAULT ''")
     if "workflow_mode" not in projcols:
@@ -328,11 +328,11 @@ def resolve_project(conn, arg):
 
 def normalize_prefix(raw):
     clean = "".join(c for c in (raw or "").strip().upper() if c.isascii() and c.isalnum())[:8]
-    return clean or "JEF"
+    return clean or "ULT"
 
 def project_prefix(conn, pid):
     r = conn.execute("SELECT ticket_prefix FROM projects WHERE id=?", (pid,)).fetchone()
-    return normalize_prefix(r["ticket_prefix"] if r else "JEF")
+    return normalize_prefix(r["ticket_prefix"] if r else "ULT")
 
 PRIORITIES = ("urgent", "high", "normal", "low")
 _PRIORITY_ALIASES = {
@@ -1172,7 +1172,7 @@ def cmd_project(args):
         print(json.dumps(out, ensure_ascii=False))
     elif args.project_cmd=="add":
         ts=now(); pid="PRJ-"+uuid.uuid4().hex[:8].upper()
-        prefix=normalize_prefix(getattr(args,"prefix",None) or "JEF")
+        prefix=normalize_prefix(getattr(args,"prefix",None) or "ULT")
         conn.execute("INSERT INTO projects(id,name,description,ticket_prefix,created_at,updated_at,last_opened_at) VALUES(?,?,?,?,?,?,?)",(pid,args.name,args.description or "",prefix,ts,ts,ts))
         for pth in (args.path or []):
             if pth.strip(): conn.execute("INSERT OR IGNORE INTO project_paths(project_id,path,created_at) VALUES(?,?,?)",(pid,pth.strip(),ts))
@@ -1362,16 +1362,16 @@ def cmd_gate(args):
     elif args.gate_cmd in ("approve", "reject"):
         # Gate decisions belong to a person and are made in the app only, so an agent running this
         # CLI cannot approve its own merge. The subcommands stay to say so instead of "unknown command".
-        print(json.dumps({"error": "gate_decisions_in_app", "hint": "approve or reject gates in the Jefecito app (ticket Updates, Inbox or the column panel); agents wait with: jefecito gate check ID --branch BRANCH"}))
+        print(json.dumps({"error": "gate_decisions_in_app", "hint": "approve or reject gates in the UltraVision app (ticket Updates, Inbox or the column panel); agents wait with: ultravision gate check ID --branch BRANCH"}))
         sys.exit(2)
 
 def main():
-    p = argparse.ArgumentParser(prog="jefecito", description="Jefecito dev command board CLI")
+    p = argparse.ArgumentParser(prog="ultravision", description="UltraVision dev command board CLI")
     sub = p.add_subparsers(dest="cmd", required=True)
     def common(sp):
-        sp.add_argument("--actor", default=os.environ.get("JEFECITO_ACTOR","agent"))
-        sp.add_argument("--harness", default=os.environ.get("JEFECITO_HARNESS","cli"))
-        sp.add_argument("--session", default=os.environ.get("JEFECITO_SESSION",""))
+        sp.add_argument("--actor", default=os.environ.get("ULTRAVISION_ACTOR") or os.environ.get("JEFECITO_ACTOR","agent"))
+        sp.add_argument("--harness", default=os.environ.get("ULTRAVISION_HARNESS") or os.environ.get("JEFECITO_HARNESS","cli"))
+        sp.add_argument("--session", default=os.environ.get("ULTRAVISION_SESSION") or os.environ.get("JEFECITO_SESSION",""))
     a=sub.add_parser("add"); a.add_argument("title"); a.add_argument("--description"); a.add_argument("--status", default="backlog"); a.add_argument("--priority", default="normal", help="urgent, high, normal or low (P0-P3 also work)"); a.add_argument("--kind", default="task"); a.add_argument("--project"); a.add_argument("--repo"); a.add_argument("--branch"); a.add_argument("--owner"); a.add_argument("--acceptance"); a.add_argument("--notes"); a.add_argument("--parent", help="create as a child of this ticket (epic)"); a.add_argument("--assign-harness", help="target harness for this ticket (e.g. local, agy, claude, codex, opencode, grok)"); a.add_argument("--assign-model", help="optional local model for local/ollama harness (e.g. qwen2.5-coder:3b)"); common(a); a.set_defaults(fn=cmd_add)
     l=sub.add_parser("list"); l.add_argument("--status"); l.add_argument("--project"); l.add_argument("--repo"); l.add_argument("-q"); l.add_argument("--parent", help="only direct children of this ticket"); l.add_argument("--agent", help="filter by recommended agent (e.g. emiliano, local, claude, agy, codex, unassigned)"); l.add_argument("--format", choices=["json","text"], default="text"); l.set_defaults(fn=cmd_list)
     n=sub.add_parser("next"); n.add_argument("--project"); n.add_argument("--repo"); n.add_argument("--epic", help="only tickets under this epic"); n.add_argument("--format", choices=["json","text"], default="text"); n.set_defaults(fn=cmd_next)
