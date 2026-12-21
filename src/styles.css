@@ -2183,6 +2183,21 @@ button.pr-chip:hover { filter: brightness(.95); text-decoration: underline; }
   display: flex;
   flex-direction: column;
 }
+.tl-scroll {
+  overflow-x: auto;
+  overflow-y: auto;
+  cursor: grab;
+  scroll-behavior: auto;
+}
+.tl-scroll.panning {
+  cursor: grabbing;
+  user-select: none;
+}
+.tl-range-label {
+  min-width: 150px;
+  text-align: center;
+  font-size: 12px;
+}
 .tl-empty {
   margin: auto;
   text-align: center;
@@ -2203,9 +2218,13 @@ button.pr-chip:hover { filter: brightness(.95); text-decoration: underline; }
   display: flex;
   flex-direction: column;
 }
+.tl-gantt-continuous {
+  flex-shrink: 0;
+  min-height: 100%;
+}
 .tl-grid-bg {
   position: absolute;
-  inset: 0 0 34px 0;
+  inset: 42px 0 0 0;
   pointer-events: none;
 }
 .tl-grid-col {
@@ -2215,6 +2234,16 @@ button.pr-chip:hover { filter: brightness(.95); text-decoration: underline; }
   border-right: 1px dashed var(--border);
 }
 .tl-grid-col:nth-child(even) { background: rgba(128, 128, 128, 0.03); }
+.tl-grid-col.year-start {
+  border-left: 2px solid var(--border-strong);
+}
+.tl-week-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(128, 128, 128, 0.12);
+}
 .tl-today-line {
   position: absolute;
   top: 0;
@@ -2222,6 +2251,20 @@ button.pr-chip:hover { filter: brightness(.95); text-decoration: underline; }
   width: 2px;
   background: var(--accent);
   z-index: 3;
+}
+.tl-today-pin {
+  position: absolute;
+  bottom: 2px;
+  transform: translateX(-50%);
+  font-size: 9px;
+  font-family: var(--mono);
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--accent);
+  color: #fff;
+  z-index: 8;
+  pointer-events: none;
 }
 .tl-today-tag {
   position: absolute;
@@ -2239,28 +2282,31 @@ button.pr-chip:hover { filter: brightness(.95); text-decoration: underline; }
   position: relative;
   z-index: 2;
   flex: 1;
-  padding: 24px 0 12px;
+  padding: 14px 0 18px;
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 .tl-group { display: flex; flex-direction: column; gap: 8px; }
 .tl-group-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 5px 12px;
   background: var(--surface);
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
+}
+.tl-group-bar-inner {
+  position: sticky;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  padding: 5px 12px;
 }
 .tl-group-title { display: flex; align-items: center; gap: 6px; font-weight: 650; font-size: 12px; }
 .tl-track {
   position: relative;
   height: 40px;
-  margin: 0 10px;
-  border-radius: 6px;
-  background: rgba(128, 128, 128, 0.07);
+  border-radius: 0;
+  background: rgba(128, 128, 128, 0.06);
 }
 .tl-track.selected { background: rgba(128, 128, 128, 0.13); }
 .tl-bar {
@@ -2269,12 +2315,13 @@ button.pr-chip:hover { filter: brightness(.95); text-decoration: underline; }
   bottom: 3px;
   border: 0;
   border-radius: 5px;
-  padding: 0 12px;
+  padding: 0 10px;
   color: #fff;
   overflow: hidden;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
+  cursor: pointer;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
   transition: transform 0.12s ease, box-shadow 0.12s ease;
 }
@@ -2291,7 +2338,8 @@ button.pr-chip:hover { filter: brightness(.95); text-decoration: underline; }
   pointer-events: none;
 }
 .tl-bar-content {
-  position: relative;
+  position: sticky;
+  left: 10px;
   z-index: 1;
   display: inline-flex;
   align-items: center;
@@ -2315,6 +2363,19 @@ button.pr-chip:hover { filter: brightness(.95); text-decoration: underline; }
   border-radius: 999px;
   background: rgba(0, 0, 0, 0.28);
 }
+.tl-bar-outside-label {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+  color: var(--text);
+  z-index: 2;
+}
 .tl-offscreen-chip {
   position: absolute;
   left: 8px;
@@ -2330,10 +2391,15 @@ button.pr-chip:hover { filter: brightness(.95); text-decoration: underline; }
 }
 .tl-axis {
   position: relative;
-  height: 34px;
-  border-top: 1px solid var(--border);
+  height: 42px;
+  border-bottom: 1px solid var(--border);
   background: var(--surface);
   flex-shrink: 0;
+}
+.tl-axis-top {
+  position: sticky;
+  top: 0;
+  z-index: 6;
 }
 .tl-axis-tick {
   position: absolute;
@@ -2342,11 +2408,36 @@ button.pr-chip:hover { filter: brightness(.95); text-decoration: underline; }
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 6px;
   font-family: var(--mono);
   font-size: 11px;
   font-weight: 700;
   color: var(--muted);
   border-right: 1px solid var(--border);
+}
+.tl-axis-tick.year-start {
+  border-left: 2px solid var(--border-strong);
+  color: var(--text);
+}
+.tl-year-badge {
+  position: absolute;
+  top: 3px;
+  left: 6px;
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.tl-week-tick {
+  position: absolute;
+  bottom: 2px;
+  padding-left: 3px;
+  font-family: var(--mono);
+  font-size: 9px;
+  color: var(--muted);
+  pointer-events: none;
 }
 
 /* VS Code-style Bottom Workbench Terminal Panel (WorkbenchTerminal.tsx) */

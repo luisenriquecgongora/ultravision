@@ -1,17 +1,22 @@
-// Gantt-style Project Timeline: per-project roadmap AND global "All" executive roadmap.
-// Reuses plan_periods (now optionally scoped to projectId) alongside Priority Board goals and tickets.
-import { useCallback, useEffect, useMemo, useState } from "react";
+// Continuously horizontally scrollable Gantt-style Project Timeline: per-project roadmap AND global "All" executive roadmap.
+// Reuses plan_periods (optionally scoped to projectId) alongside Priority Board goals and tickets.
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import type { PeriodInput, PlanPeriod, PriorityGoal, Project, Task } from "./types";
 import { ALL_PROJECTS_TAB, PERIOD_COLORS, addDays, isoDay, periodProgress, periodWhen } from "./calendarState";
 import {
-  barGeometry,
-  buildTimelineWindow,
+  barPixelGeometry,
+  buildContinuousTimeline,
+  computeInitialSpan,
+  dateToX,
+  ensureDateInSpan,
+  expandTimelineSpan,
   formatSpanLabel,
   groupTimelinePeriods,
-  shiftTimelineAnchor,
+  TimelineSpan,
   TimelineZoom,
-  todayMarkerPct,
+  visibleRangeLabel,
+  xToDate,
 } from "./timelineState";
 
 interface Props {
@@ -26,6 +31,7 @@ interface Props {
 type Draft = PeriodInput & { id?: string };
 
 const VIBRANT_PHASE_COLORS = ["#00A8D6", "#9BC53D", "#F5B82E", "#F97316", "#F43F5E", "#6366F1", "#14B8A6"];
+const EDGE_EXPAND_PX = 320;
 
 export default function TimelineView({
   goals,
@@ -37,16 +43,21 @@ export default function TimelineView({
 }: Props) {
   const today = isoDay(new Date());
   const [periods, setPeriods] = useState<PlanPeriod[]>([]);
-  const [zoom, setZoom] = useState<TimelineZoom>("year");
-  const [anchor, setAnchor] = useState(() => {
-    const d = new Date();
-    return { year: d.getFullYear(), month: d.getMonth() };
-  });
+  const [zoom, setZoom] = useState<TimelineZoom>("quarter");
+  const [span, setSpan] = useState<TimelineSpan>(() => computeInitialSpan(today, []));
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [err, setErr] = useState("");
   const [ticketQuery, setTicketQuery] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [rangeHeading, setRangeHeading] = useState("");
+  const [panning, setPanning] = useState(false);
+
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const didInitScroll = useRef(false);
+  const pendingScrollAdjust = useRef<{ kind: "delta"; deltaPx: number } | { kind: "centerDate"; date: string } | { kind: "toDate"; date: string; alignRatio: number; smooth: boolean } | null>(null);
+  const dragState = useRef<{ startX: number; startScrollLeft: number } | null>(null);
+  const expandingRef = useRef(false);
 
   const isGlobalView = selectedProjectId === ALL_PROJECTS_TAB;
   const activeProject = useMemo(
@@ -60,23 +71,193 @@ export default function TimelineView({
   useEffect(() => { load(); }, [load]);
   useEffect(() => { setConfirmDelete(false); setTicketQuery(""); }, [selectedId]);
 
-  const win = useMemo(() => buildTimelineWindow(anchor.year, anchor.month, zoom), [anchor, zoom]);
-  const todayPct = useMemo(() => todayMarkerPct(today, win.startDate, win.endDate), [today, win]);
   const groups = useMemo(
     () => groupTimelinePeriods(periods, projects, tasks, selectedProjectId),
     [periods, projects, tasks, selectedProjectId],
   );
   const visiblePeriods = useMemo(() => groups.flatMap(g => g.periods), [groups]);
+
+  // Ensure loaded periods fit inside the continuous span without shifting the user's current scroll position.
+  useEffect(() => {
+    if (visiblePeriods.length === 0) return;
+    setSpan(prev => {
+      let next = prev;
+      for (const p of visiblePeriods) {
+        next = ensureDateInSpan(next, p.startDate, 4);
+        next = ensureDateInSpan(next, p.endDate, 6);
+      }
+      if (next.startYear === prev.startYear && next.startMonth === prev.startMonth && next.monthCount === prev.monthCount) {
+        return prev;
+      }
+      if (next.startYear !== prev.startYear || next.startMonth !== prev.startMonth) {
+        const prevStart = isoDay(new Date(prev.startYear, prev.startMonth, 1));
+        const nextStart = isoDay(new Date(next.startYear, next.startMonth, 1));
+        const addedPx = dateToX(prevStart, nextStart, timeline.pxPerDay);
+        if (didInitScroll.current && addedPx > 0) {
+          pendingScrollAdjust.current = { kind: "delta", deltaPx: addedPx };
+        }
+      }
+      return next;
+    });
+  }, [visiblePeriods]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const timeline = useMemo(() => buildContinuousTimeline(span, zoom), [span, zoom]);
+  const todayX = useMemo(
+    () => dateToX(today, timeline.startDate, timeline.pxPerDay) + timeline.pxPerDay * 0.5,
+    [today, timeline],
+  );
+
   const selected = useMemo(
     () => periods.find(p => p.id === selectedId) || null,
     [periods, selectedId],
   );
 
-  // Top phase overview cards (matching the RESEARCH / DESIGN / DEVELOP / MARKETING / LAUNCH header row).
-  const headerPhases = useMemo(() => {
-    const inWin = visiblePeriods.filter(p => p.endDate >= win.startDate && p.startDate <= win.endDate);
-    return (inWin.length > 0 ? inWin : visiblePeriods).slice(0, 6);
-  }, [visiblePeriods, win]);
+  const headerPhases = useMemo(() => visiblePeriods.slice(0, 8), [visiblePeriods]);
+
+  const updateHeadingFromDom = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    setRangeHeading(visibleRangeLabel(el.scrollLeft, el.clientWidth, timeline.startDate, timeline.pxPerDay));
+  }, [timeline.startDate, timeline.pxPerDay]);
+
+  // Apply scroll adjustments synchronously before paint (for zoom preservation & left-edge expansion).
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const adj = pendingScrollAdjust.current;
+    if (adj) {
+      pendingScrollAdjust.current = null;
+      if (adj.kind === "delta") {
+        el.scrollLeft += adj.deltaPx;
+      } else if (adj.kind === "centerDate") {
+        const x = dateToX(adj.date, timeline.startDate, timeline.pxPerDay);
+        el.scrollLeft = Math.max(0, x - el.clientWidth / 2);
+      } else if (adj.kind === "toDate") {
+        const x = dateToX(adj.date, timeline.startDate, timeline.pxPerDay);
+        const target = Math.max(0, x - el.clientWidth * adj.alignRatio);
+        if (adj.smooth) el.scrollTo({ left: target, behavior: "smooth" });
+        else el.scrollLeft = target;
+      }
+      expandingRef.current = false;
+      updateHeadingFromDom();
+      return;
+    }
+    if (!didInitScroll.current && visiblePeriods.length > 0 && el.clientWidth > 0) {
+      didInitScroll.current = true;
+      el.scrollLeft = Math.max(0, todayX - el.clientWidth * 0.28);
+      updateHeadingFromDom();
+    } else {
+      updateHeadingFromDom();
+    }
+  }, [timeline, todayX, visiblePeriods.length, updateHeadingFromDom]);
+
+  // Re-initialize scroll to Today if user creates their very first phase.
+  useEffect(() => {
+    if (visiblePeriods.length === 0) {
+      didInitScroll.current = false;
+    }
+  }, [visiblePeriods.length]);
+
+  const scrollToDate = useCallback(
+    (date: string, alignRatio = 0.28, smooth = true) => {
+      const el = scrollRef.current;
+      const expanded = ensureDateInSpan(span, date, 6);
+      const changed =
+        expanded.startYear !== span.startYear ||
+        expanded.startMonth !== span.startMonth ||
+        expanded.monthCount !== span.monthCount;
+      if (changed) {
+        pendingScrollAdjust.current = { kind: "toDate", date, alignRatio, smooth };
+        setSpan(expanded);
+        return;
+      }
+      if (!el) return;
+      const x = dateToX(date, timeline.startDate, timeline.pxPerDay);
+      const target = Math.max(0, x - el.clientWidth * alignRatio);
+      el.scrollTo({ left: target, behavior: smooth ? "smooth" : "auto" });
+    },
+    [span, timeline.startDate, timeline.pxPerDay],
+  );
+
+  const changeZoom = (nextZoom: TimelineZoom) => {
+    if (nextZoom === zoom) return;
+    const el = scrollRef.current;
+    if (el && el.clientWidth > 0) {
+      const centerDate = xToDate(el.scrollLeft + el.clientWidth / 2, timeline.startDate, timeline.pxPerDay);
+      pendingScrollAdjust.current = { kind: "centerDate", date: centerDate };
+    }
+    setZoom(nextZoom);
+  };
+
+  const panByViewport = (dir: -1 | 1) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const step = Math.max(240, Math.round(el.clientWidth * 0.72));
+    el.scrollBy({ left: dir * step, behavior: "smooth" });
+  };
+
+  const handleScroll = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    updateHeadingFromDom();
+    if (expandingRef.current) return;
+    if (el.scrollLeft < EDGE_EXPAND_PX) {
+      expandingRef.current = true;
+      setSpan(prev => {
+        const res = expandTimelineSpan(prev, "left", 12);
+        pendingScrollAdjust.current = { kind: "delta", deltaPx: res.addedDays * timeline.pxPerDay };
+        return res.span;
+      });
+    } else if (el.scrollLeft + el.clientWidth > timeline.totalWidthPx - EDGE_EXPAND_PX) {
+      expandingRef.current = true;
+      setSpan(prev => expandTimelineSpan(prev, "right", 12).span);
+      requestAnimationFrame(() => { expandingRef.current = false; });
+    }
+  }, [timeline.pxPerDay, timeline.totalWidthPx, updateHeadingFromDom]);
+
+  // Translate vertical mouse wheel into smooth horizontal scroll when Shift is held or when no vertical scroll is needed.
+  const handleWheel = useCallback((e: React.WheelEvent<HTMLDivElement>) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; // native horizontal trackpad swipe
+    const hasVerticalOverflow = el.scrollHeight > el.clientHeight + 2;
+    if (e.shiftKey || !hasVerticalOverflow) {
+      if (e.deltaY !== 0) {
+        e.preventDefault();
+        el.scrollLeft += e.deltaY;
+      }
+    }
+  }, []);
+
+  const handlePointerDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    const target = e.target as HTMLElement;
+    if (target.closest("button, input, select, textarea, a")) return;
+    const el = scrollRef.current;
+    if (!el) return;
+    dragState.current = { startX: e.clientX, startScrollLeft: el.scrollLeft };
+    setPanning(true);
+  };
+
+  useEffect(() => {
+    if (!panning) return;
+    const onMove = (e: MouseEvent) => {
+      const d = dragState.current;
+      const el = scrollRef.current;
+      if (!d || !el) return;
+      el.scrollLeft = d.startScrollLeft - (e.clientX - d.startX);
+    };
+    const onUp = () => {
+      dragState.current = null;
+      setPanning(false);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+    return () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+  }, [panning]);
 
   const projectName = (id: string | null | undefined) => projects.find(p => p.id === id)?.name || "Global";
   const statusOf = (t: Task) => projects.find(p => p.id === t.projectId)?.statuses.find(s => s.key === t.status);
@@ -109,7 +290,10 @@ export default function TimelineView({
       const saved = draft.id ? await api.updatePeriod(draft.id, input) : await api.createPeriod(input);
       await load();
       setDraft(null);
-      if (saved) setSelectedId(saved.id);
+      if (saved) {
+        setSelectedId(saved.id);
+        scrollToDate(saved.startDate, 0.2);
+      }
     } catch (e: any) { setErr(String(e?.message || e)); }
   };
 
@@ -148,19 +332,20 @@ export default function TimelineView({
           </div>
           <div className="timeline-toolbar-right">
             <div className="seg-toggle" role="group" aria-label="Timeline zoom">
-              <button type="button" className={zoom === "quarter" ? "active" : ""} onClick={() => setZoom("quarter")}>Quarter</button>
-              <button type="button" className={zoom === "half" ? "active" : ""} onClick={() => setZoom("half")}>6 Months</button>
-              <button type="button" className={zoom === "year" ? "active" : ""} onClick={() => setZoom("year")}>Year</button>
+              <button type="button" className={zoom === "month" ? "active" : ""} onClick={() => changeZoom("month")}>Month</button>
+              <button type="button" className={zoom === "quarter" ? "active" : ""} onClick={() => changeZoom("quarter")}>Quarter</button>
+              <button type="button" className={zoom === "half" ? "active" : ""} onClick={() => changeZoom("half")}>6 Months</button>
+              <button type="button" className={zoom === "year" ? "active" : ""} onClick={() => changeZoom("year")}>Year</button>
             </div>
-            <button type="button" className="ghost" aria-label="Previous range" onClick={() => setAnchor(a => shiftTimelineAnchor(a.year, a.month, zoom, -1))}>◀</button>
-            <button type="button" className="ghost" onClick={() => { const d = new Date(); setAnchor({ year: d.getFullYear(), month: d.getMonth() }); }}>Today</button>
-            <button type="button" className="ghost" aria-label="Next range" onClick={() => setAnchor(a => shiftTimelineAnchor(a.year, a.month, zoom, 1))}>▶</button>
-            <strong className="mono" style={{ minWidth: 96, textAlign: "center" }}>{win.heading}</strong>
+            <button type="button" className="ghost" aria-label="Scroll earlier" onClick={() => panByViewport(-1)}>◀</button>
+            <button type="button" className="ghost" onClick={() => scrollToDate(today, 0.28)}>Today</button>
+            <button type="button" className="ghost" aria-label="Scroll later" onClick={() => panByViewport(1)}>▶</button>
+            <strong className="mono tl-range-label">{rangeHeading || today.slice(0, 4)}</strong>
             <button type="button" className="primary" onClick={() => newPhase()}>+ New phase</button>
           </div>
         </div>
 
-        {/* Phase overview cards row (Research / Design / Develop / Marketing / Launch style) */}
+        {/* Phase overview cards row — clicking any card smoothly scrolls right to its bar */}
         {headerPhases.length > 0 && (
           <div className="tl-phase-cards">
             {headerPhases.map(p => {
@@ -170,7 +355,11 @@ export default function TimelineView({
                   key={p.id}
                   type="button"
                   className={`tl-phase-card ${selectedId === p.id ? "active" : ""}`}
-                  onClick={() => { setSelectedId(p.id); setDraft(null); }}
+                  onClick={() => {
+                    setSelectedId(p.id);
+                    setDraft(null);
+                    scrollToDate(p.startDate, 0.18);
+                  }}
                 >
                   <div className="tl-phase-card-head">
                     <span className="tl-phase-dot" style={{ background: p.color }} />
@@ -193,31 +382,68 @@ export default function TimelineView({
           </div>
         )}
 
-        {/* Main Gantt chart area */}
-        <div className="tl-board">
+        {/* Continuously horizontally scrollable Gantt chart area */}
+        <div
+          ref={scrollRef}
+          className={`tl-board tl-scroll ${panning ? "panning" : ""}`}
+          onScroll={handleScroll}
+          onWheel={handleWheel}
+          onMouseDown={handlePointerDown}
+          title="Drag background, swipe, or scroll horizontally across months and years"
+        >
           {visiblePeriods.length === 0 ? (
             <div className="tl-empty">
               <h3>No timeline phases yet{activeProject ? ` for ${activeProject.name}` : ""}</h3>
               <p className="muted">
-                Map out phases like Research, Design, Develop, Marketing, and Launch across the year, link tickets and goals to each bar, or switch to the <strong>All</strong> tab for a global multi-project vision.
+                Map out phases like Research, Design, Develop, Marketing, and Launch along a continuous multi-year timeline, link tickets and goals to each bar, or switch to the <strong>All</strong> tab for a global multi-project vision.
               </p>
               <button type="button" className="primary" onClick={() => newPhase()}>+ Create first phase</button>
             </div>
           ) : (
-            <div className="tl-gantt">
+            <div className="tl-gantt tl-gantt-continuous" style={{ width: `${timeline.totalWidthPx}px` }}>
+              {/* Sticky top continuous Year + Month ruler */}
+              <div className="tl-axis tl-axis-top">
+                {timeline.months.map((m, i) => (
+                  <div
+                    key={`top-${m.year}-${m.month}`}
+                    className={`tl-axis-tick ${m.isYearStart ? "year-start" : ""}`}
+                    style={{ left: `${m.leftPx}px`, width: `${m.widthPx}px` }}
+                  >
+                    {(m.isYearStart || i === 0) && <span className="tl-year-badge">{m.year}</span>}
+                    <span>{m.label}</span>
+                  </div>
+                ))}
+                {zoom === "month" && timeline.weeks.map(w => (
+                  <div
+                    key={`wk-lbl-${w.date}`}
+                    className="tl-week-tick"
+                    style={{ left: `${w.leftPx}px` }}
+                  >
+                    {w.label}
+                  </div>
+                ))}
+                <div className="tl-today-pin" style={{ left: `${todayX}px` }} title={`Today (${today})`}>
+                  TODAY
+                </div>
+              </div>
+
+              {/* Continuous grid columns & Today vertical line */}
               <div className="tl-grid-bg" aria-hidden="true">
-                {win.months.map(m => (
+                {timeline.months.map(m => (
                   <div
                     key={`${m.year}-${m.month}`}
-                    className="tl-grid-col"
-                    style={{ left: `${m.leftPct}%`, width: `${m.widthPct}%` }}
+                    className={`tl-grid-col ${m.isYearStart ? "year-start" : ""}`}
+                    style={{ left: `${m.leftPx}px`, width: `${m.widthPx}px` }}
                   />
                 ))}
-                {todayPct !== null && (
-                  <div className="tl-today-line" style={{ left: `${todayPct}%` }} title={`Today (${today})`}>
-                    <span className="tl-today-tag">TODAY</span>
-                  </div>
-                )}
+                {zoom === "month" && timeline.weeks.map(w => (
+                  <div
+                    key={`wk-${w.date}`}
+                    className="tl-week-line"
+                    style={{ left: `${w.leftPx}px` }}
+                  />
+                ))}
+                <div className="tl-today-line" style={{ left: `${todayX}px` }} title={`Today (${today})`} />
               </div>
 
               <div className="tl-rows">
@@ -225,91 +451,74 @@ export default function TimelineView({
                   <div key={group.key} className="tl-group">
                     {isGlobalView && (
                       <div className="tl-group-bar">
-                        <div className="tl-group-title">
-                          <span>{group.isGlobal ? "🌐" : "📁"} {group.label}</span>
-                          <span className="pill">{group.periods.length}</span>
-                        </div>
-                        <div style={{ display: "flex", gap: 6 }}>
-                          {!group.isGlobal && (
+                        <div className="tl-group-bar-inner">
+                          <div className="tl-group-title">
+                            <span>{group.isGlobal ? "🌐" : "📁"} {group.label}</span>
+                            <span className="pill">{group.periods.length}</span>
+                          </div>
+                          <div style={{ display: "flex", gap: 6 }}>
+                            {!group.isGlobal && (
+                              <button
+                                type="button"
+                                className="ghost"
+                                style={{ padding: "2px 8px", fontSize: 11 }}
+                                onClick={() => onSelectProject(group.projectId)}
+                              >
+                                Focus project →
+                              </button>
+                            )}
                             <button
                               type="button"
                               className="ghost"
                               style={{ padding: "2px 8px", fontSize: 11 }}
-                              onClick={() => onSelectProject(group.projectId)}
+                              onClick={() => newPhase(group.projectId)}
                             >
-                              Focus project →
+                              + Phase
                             </button>
-                          )}
-                          <button
-                            type="button"
-                            className="ghost"
-                            style={{ padding: "2px 8px", fontSize: 11 }}
-                            onClick={() => newPhase(group.projectId)}
-                          >
-                            + Phase
-                          </button>
+                          </div>
                         </div>
                       </div>
                     )}
 
                     {group.periods.map(p => {
-                      const geom = barGeometry(p.startDate, p.endDate, win.startDate, win.endDate);
+                      const geom = barPixelGeometry(p.startDate, p.endDate, timeline.startDate, timeline.pxPerDay, 32);
                       const prog = periodProgress(p, tasks, projects);
                       const spanText = formatSpanLabel(p.startDate, p.endDate);
+                      const compactBar = geom.widthPx < 130;
                       return (
                         <div key={p.id} className={`tl-track ${selectedId === p.id ? "selected" : ""}`}>
-                          {geom.visible ? (
-                            <button
-                              type="button"
-                              className={`tl-bar ${selectedId === p.id ? "active" : ""} ${geom.clippedLeft ? "clip-left" : ""} ${geom.clippedRight ? "clip-right" : ""}`}
-                              style={{
-                                left: `${geom.leftPct}%`,
-                                width: `${Math.max(geom.widthPct, 4)}%`,
-                                background: p.color,
-                              }}
+                          <button
+                            type="button"
+                            className={`tl-bar ${selectedId === p.id ? "active" : ""} ${compactBar ? "compact" : ""}`}
+                            style={{
+                              left: `${geom.leftPx}px`,
+                              width: `${geom.widthPx}px`,
+                              background: p.color,
+                            }}
+                            onClick={() => { setSelectedId(p.id); setDraft(null); }}
+                            title={`${p.title}\n${p.startDate} → ${p.endDate}${prog.total ? `\n${prog.done}/${prog.total} tickets done (${prog.pct}%)` : ""}`}
+                          >
+                            {prog.total > 0 && (
+                              <span className="tl-bar-done-fill" style={{ width: `${prog.pct}%` }} />
+                            )}
+                            <span className="tl-bar-content">
+                              <strong>{p.title}</strong>
+                              {!compactBar && <span className="tl-bar-dates">{spanText}</span>}
+                              {prog.total > 0 && <span className="tl-bar-pct">{prog.pct}%</span>}
+                            </span>
+                          </button>
+                          {compactBar && (
+                            <span
+                              className="tl-bar-outside-label"
+                              style={{ left: `${geom.leftPx + geom.widthPx + 8}px` }}
                               onClick={() => { setSelectedId(p.id); setDraft(null); }}
-                              title={`${p.title}\n${p.startDate} → ${p.endDate}${prog.total ? `\n${prog.done}/${prog.total} tickets done (${prog.pct}%)` : ""}`}
                             >
-                              {prog.total > 0 && (
-                                <span className="tl-bar-done-fill" style={{ width: `${prog.pct}%` }} />
-                              )}
-                              <span className="tl-bar-content">
-                                <strong>{p.title}</strong>
-                                <span className="tl-bar-dates">{spanText}</span>
-                                {prog.total > 0 && <span className="tl-bar-pct">{prog.pct}%</span>}
-                              </span>
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              className="tl-offscreen-chip"
-                              onClick={() => {
-                                setSelectedId(p.id);
-                                const d = new Date(`${p.startDate}T00:00:00`);
-                                setAnchor({ year: d.getFullYear(), month: d.getMonth() });
-                              }}
-                            >
-                              <span className="cal-swatch" style={{ background: p.color }} />
-                              <span>{p.title}</span>
-                              <small className="muted">({p.startDate} → {p.endDate}) · Jump →</small>
-                            </button>
+                              <strong>{p.title}</strong> <span className="muted mono">{spanText}</span>
+                            </span>
                           )}
                         </div>
                       );
                     })}
-                  </div>
-                ))}
-              </div>
-
-              {/* Bottom month axis matching the reference timeline */}
-              <div className="tl-axis">
-                {win.months.map(m => (
-                  <div
-                    key={`axis-${m.year}-${m.month}`}
-                    className="tl-axis-tick"
-                    style={{ left: `${m.leftPct}%`, width: `${m.widthPct}%` }}
-                  >
-                    <span>{m.label}</span>
                   </div>
                 ))}
               </div>
@@ -472,7 +681,7 @@ export default function TimelineView({
           );
         })() : (
           <div className="cal-hint muted">
-            <p>Click any timeline bar to inspect its goals and tickets, or press <strong>+ New phase</strong> to schedule a milestone.</p>
+            <p>Scroll or drag horizontally to explore across months and years. Click any timeline bar to inspect its goals and tickets, or press <strong>+ New phase</strong> to schedule a milestone.</p>
             {!isGlobalView && (
               <p style={{ marginTop: 10 }}>
                 Switch to the <strong>🌐 All</strong> project tab at the top to see every project&apos;s timeline together.

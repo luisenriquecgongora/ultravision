@@ -1,8 +1,55 @@
-/** Pure layout & date math for the Gantt-style Project Timeline view (per-project and global "All" vision). */
+/** Pure layout & date math for the continuous horizontally scrollable Gantt Project Timeline view. */
 import type { PlanPeriod, Project, Task } from "./types";
-import { ALL_PROJECTS_TAB, daysBetween, isoDay, parseDay, periodsForProject } from "./calendarState.ts";
+import { ALL_PROJECTS_TAB, addDays, daysBetween, isoDay, parseDay, periodsForProject } from "./calendarState.ts";
 
-export type TimelineZoom = "year" | "half" | "quarter";
+export type TimelineZoom = "month" | "quarter" | "half" | "year";
+
+export const ZOOM_PX_PER_DAY: Record<TimelineZoom, number> = {
+  month: 26,
+  quarter: 10,
+  half: 5.5,
+  year: 3.2,
+};
+
+export interface TimelineSpan {
+  startYear: number;
+  startMonth: number; // 0-11
+  monthCount: number;
+}
+
+export interface ContinuousMonthTick {
+  year: number;
+  month: number; // 0-11
+  label: string;
+  fullLabel: string;
+  isYearStart: boolean;
+  startDate: string;
+  endDate: string;
+  leftPx: number;
+  widthPx: number;
+}
+
+export interface ContinuousWeekTick {
+  date: string;
+  label: string;
+  leftPx: number;
+}
+
+export interface ContinuousTimeline {
+  startDate: string;
+  endDate: string;
+  totalDays: number;
+  pxPerDay: number;
+  totalWidthPx: number;
+  months: ContinuousMonthTick[];
+  weeks: ContinuousWeekTick[];
+}
+
+export interface TimelineBarPixels {
+  leftPx: number;
+  widthPx: number;
+  rawWidthPx: number;
+}
 
 export interface TimelineMonthTick {
   year: number;
@@ -40,12 +87,205 @@ export interface TimelineGroup {
 
 const SHORT_MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 
-/** Builds the visible horizontal month axis for Year (12m), Half-Year (6m), or Quarter (3m) zoom. */
+function monthIndex(year: number, month: number): number {
+  return year * 12 + month;
+}
+
+function fromMonthIndex(idx: number): { year: number; month: number } {
+  const year = Math.floor(idx / 12);
+  const month = ((idx % 12) + 12) % 12;
+  return { year, month };
+}
+
+/**
+ * Computes an initial continuous multi-year span covering `today` and all visible periods
+ * with generous lookback/lookahead padding so users can scroll across month & year boundaries.
+ */
+export function computeInitialSpan(
+  today: string,
+  periods: Pick<PlanPeriod, "startDate" | "endDate">[],
+  padBeforeMonths = 12,
+  padAfterMonths = 18,
+): TimelineSpan {
+  const t = parseDay(today);
+  let minIdx = monthIndex(t.getFullYear(), t.getMonth()) - padBeforeMonths;
+  let maxIdx = monthIndex(t.getFullYear(), t.getMonth()) + padAfterMonths;
+
+  for (const p of periods) {
+    if (p.startDate) {
+      const s = parseDay(p.startDate);
+      minIdx = Math.min(minIdx, monthIndex(s.getFullYear(), s.getMonth()) - 4);
+    }
+    if (p.endDate) {
+      const e = parseDay(p.endDate);
+      maxIdx = Math.max(maxIdx, monthIndex(e.getFullYear(), e.getMonth()) + 6);
+    }
+  }
+
+  const start = fromMonthIndex(minIdx);
+  const monthCount = Math.max(24, maxIdx - minIdx + 1);
+  return { startYear: start.year, startMonth: start.month, monthCount };
+}
+
+/** Extends a continuous timeline span smoothly to the left or right by `addMonths`. */
+export function expandTimelineSpan(
+  span: TimelineSpan,
+  direction: "left" | "right",
+  addMonths = 12,
+): { span: TimelineSpan; addedDays: number } {
+  const oldStart = isoDay(new Date(span.startYear, span.startMonth, 1));
+  if (direction === "left") {
+    const startIdx = monthIndex(span.startYear, span.startMonth) - addMonths;
+    const nextStart = fromMonthIndex(startIdx);
+    const newStart = isoDay(new Date(nextStart.year, nextStart.month, 1));
+    const addedDays = Math.max(0, daysBetween(newStart, oldStart));
+    return {
+      span: { startYear: nextStart.year, startMonth: nextStart.month, monthCount: span.monthCount + addMonths },
+      addedDays,
+    };
+  }
+  const oldEnd = isoDay(new Date(span.startYear, span.startMonth + span.monthCount, 0));
+  const newEnd = isoDay(new Date(span.startYear, span.startMonth + span.monthCount + addMonths, 0));
+  return {
+    span: { ...span, monthCount: span.monthCount + addMonths },
+    addedDays: Math.max(0, daysBetween(oldEnd, newEnd)),
+  };
+}
+
+/** Ensures a given date falls inside the span (expanding left/right if needed). */
+export function ensureDateInSpan(span: TimelineSpan, date: string, padMonths = 6): TimelineSpan {
+  const d = parseDay(date);
+  const targetIdx = monthIndex(d.getFullYear(), d.getMonth());
+  const startIdx = monthIndex(span.startYear, span.startMonth);
+  const endIdx = startIdx + span.monthCount - 1;
+  if (targetIdx >= startIdx && targetIdx <= endIdx) return span;
+  const newStartIdx = Math.min(startIdx, targetIdx - padMonths);
+  const newEndIdx = Math.max(endIdx, targetIdx + padMonths);
+  const nextStart = fromMonthIndex(newStartIdx);
+  return {
+    startYear: nextStart.year,
+    startMonth: nextStart.month,
+    monthCount: Math.max(span.monthCount, newEndIdx - newStartIdx + 1),
+  };
+}
+
+/** Builds a continuous pixel-based horizontal timeline spanning every month in `span`. */
+export function buildContinuousTimeline(span: TimelineSpan, zoom: TimelineZoom): ContinuousTimeline {
+  const pxPerDay = ZOOM_PX_PER_DAY[zoom];
+  const start = new Date(span.startYear, span.startMonth, 1);
+  const end = new Date(span.startYear, span.startMonth + span.monthCount, 0);
+  const startDate = isoDay(start);
+  const endDate = isoDay(end);
+  const totalDays = Math.max(1, daysBetween(startDate, endDate) + 1);
+  const totalWidthPx = Math.round(totalDays * pxPerDay);
+
+  const months: ContinuousMonthTick[] = [];
+  for (let i = 0; i < span.monthCount; i++) {
+    const mStart = new Date(span.startYear, span.startMonth + i, 1);
+    const mEnd = new Date(span.startYear, span.startMonth + i + 1, 0);
+    const ms = isoDay(mStart);
+    const me = isoDay(mEnd);
+    const offsetDays = daysBetween(startDate, ms);
+    const spanDays = daysBetween(ms, me) + 1;
+    const yr = mStart.getFullYear();
+    const mo = mStart.getMonth();
+    months.push({
+      year: yr,
+      month: mo,
+      label: SHORT_MONTHS[mo],
+      fullLabel: `${SHORT_MONTHS[mo]} ${yr}`,
+      isYearStart: mo === 0,
+      startDate: ms,
+      endDate: me,
+      leftPx: offsetDays * pxPerDay,
+      widthPx: spanDays * pxPerDay,
+    });
+  }
+
+  const weeks: ContinuousWeekTick[] = [];
+  if (zoom === "month") {
+    // Emit Monday ticks for fine-grained weekly landmarks when zoomed into Month scale.
+    const firstDow = start.getDay(); // 0=Sun..6=Sat
+    const daysToMonday = (8 - firstDow) % 7;
+    let cursor = addDays(startDate, daysToMonday);
+    while (cursor <= endDate) {
+      const cd = parseDay(cursor);
+      weeks.push({
+        date: cursor,
+        label: String(cd.getDate()),
+        leftPx: daysBetween(startDate, cursor) * pxPerDay,
+      });
+      cursor = addDays(cursor, 7);
+    }
+  }
+
+  return { startDate, endDate, totalDays, pxPerDay, totalWidthPx, months, weeks };
+}
+
+/** Converts an ISO date (`YYYY-MM-DD`) to its horizontal pixel coordinate from `rangeStart`. */
+export function dateToX(date: string, rangeStart: string, pxPerDay: number): number {
+  return daysBetween(rangeStart, date) * pxPerDay;
+}
+
+/** Converts a horizontal pixel coordinate back to an ISO date (`YYYY-MM-DD`). */
+export function xToDate(x: number, rangeStart: string, pxPerDay: number): string {
+  const days = Math.round(x / Math.max(0.1, pxPerDay));
+  return addDays(rangeStart, days);
+}
+
+/** Pixel position and width of a period bar on the continuous timeline canvas. */
+export function barPixelGeometry(
+  startDate: string,
+  endDate: string,
+  rangeStart: string,
+  pxPerDay: number,
+  minWidthPx = 28,
+): TimelineBarPixels {
+  const leftPx = dateToX(startDate, rangeStart, pxPerDay);
+  const spanDays = Math.max(1, daysBetween(startDate, endDate) + 1);
+  const rawWidthPx = spanDays * pxPerDay;
+  return {
+    leftPx,
+    rawWidthPx,
+    widthPx: Math.max(rawWidthPx, minWidthPx),
+  };
+}
+
+/** Formats a readable toolbar heading for the currently visible horizontal scroll viewport. */
+export function visibleRangeLabel(
+  scrollLeft: number,
+  viewportWidth: number,
+  rangeStart: string,
+  pxPerDay: number,
+): string {
+  const leftDate = parseDay(xToDate(Math.max(0, scrollLeft), rangeStart, pxPerDay));
+  const rightDate = parseDay(xToDate(Math.max(0, scrollLeft + Math.max(1, viewportWidth)), rangeStart, pxPerDay));
+  const sMo = SHORT_MONTHS[leftDate.getMonth()];
+  const eMo = SHORT_MONTHS[rightDate.getMonth()];
+  const sYr = leftDate.getFullYear();
+  const eYr = rightDate.getFullYear();
+  if (sYr === eYr && leftDate.getMonth() === rightDate.getMonth()) {
+    return `${sMo} ${sYr}`;
+  }
+  if (sYr === eYr) {
+    return `${sMo} – ${eMo} ${sYr}`;
+  }
+  return `${sMo} ${sYr} – ${eMo} ${eYr}`;
+}
+
+/** Builds a discrete horizontal month axis (retained for compatibility with fixed-window helpers). */
 export function buildTimelineWindow(anchorYear: number, anchorMonth: number, zoom: TimelineZoom): TimelineWindow {
-  const count = zoom === "year" ? 12 : zoom === "half" ? 6 : 3;
-  const startMonth = zoom === "year" ? 0 : zoom === "half" ? (anchorMonth < 6 ? 0 : 6) : Math.floor(anchorMonth / 3) * 3;
+  const count = zoom === "year" ? 12 : zoom === "half" ? 6 : zoom === "quarter" ? 3 : 1;
+  const startMonth =
+    zoom === "year"
+      ? 0
+      : zoom === "half"
+        ? anchorMonth < 6 ? 0 : 6
+        : zoom === "quarter"
+          ? Math.floor(anchorMonth / 3) * 3
+          : anchorMonth;
   const start = new Date(anchorYear, startMonth, 1);
-  const end = new Date(anchorYear, startMonth + count, 0); // last day of final month
+  const end = new Date(anchorYear, startMonth + count, 0);
   const startDate = isoDay(start);
   const endDate = isoDay(end);
   const totalDays = Math.max(1, daysBetween(startDate, endDate) + 1);
@@ -74,19 +314,21 @@ export function buildTimelineWindow(anchorYear: number, anchorMonth: number, zoo
       ? `${anchorYear}`
       : zoom === "half"
         ? `${startMonth === 0 ? "H1" : "H2"} ${anchorYear} (${SHORT_MONTHS[startMonth]}–${SHORT_MONTHS[startMonth + 5]})`
-        : `Q${Math.floor(startMonth / 3) + 1} ${anchorYear} (${SHORT_MONTHS[startMonth]}–${SHORT_MONTHS[startMonth + 2]})`;
+        : zoom === "quarter"
+          ? `Q${Math.floor(startMonth / 3) + 1} ${anchorYear} (${SHORT_MONTHS[startMonth]}–${SHORT_MONTHS[startMonth + 2]})`
+          : `${SHORT_MONTHS[startMonth]} ${anchorYear}`;
 
   return { startDate, endDate, totalDays, months, heading };
 }
 
-/** Shifts the timeline anchor forward or backward by one window unit. */
+/** Shifts a discrete timeline anchor forward or backward by one window unit. */
 export function shiftTimelineAnchor(
   anchorYear: number,
   anchorMonth: number,
   zoom: TimelineZoom,
   dir: -1 | 1,
 ): { year: number; month: number } {
-  const step = zoom === "year" ? 12 : zoom === "half" ? 6 : 3;
+  const step = zoom === "year" ? 12 : zoom === "half" ? 6 : zoom === "quarter" ? 3 : 1;
   const d = new Date(anchorYear, anchorMonth + dir * step, 1);
   return { year: d.getFullYear(), month: d.getMonth() };
 }
