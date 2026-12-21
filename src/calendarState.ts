@@ -3,8 +3,25 @@
 import type { PlanPeriod, Project, Task } from "./types";
 
 export const WORKSPACE_VIEW_KEY = "jefecito.workspaceView";
-export type WorkspaceView = "boards" | "calendar";
-export const parseWorkspaceView = (v: string | null): WorkspaceView => (v === "calendar" ? "calendar" : "boards");
+export const ALL_PROJECTS_TAB = "__all__";
+export type WorkspaceView = "boards" | "calendar" | "timeline";
+export const parseWorkspaceView = (v: string | null): WorkspaceView =>
+  v === "calendar" ? "calendar" : v === "timeline" ? "timeline" : "boards";
+
+/** Filters periods to the selected project (or returns every period when ALL_PROJECTS_TAB is selected). */
+export function periodsForProject(
+  periods: PlanPeriod[],
+  tasks: Pick<Task, "id" | "projectId">[],
+  selectedProjectId: string | null | undefined,
+): PlanPeriod[] {
+  if (!selectedProjectId || selectedProjectId === ALL_PROJECTS_TAB) return periods;
+  const taskProj = new Map(tasks.map(t => [t.id, t.projectId]));
+  return periods.filter(p => {
+    if (p.projectId === selectedProjectId) return true;
+    if (!p.projectId && p.taskIds.some(tid => taskProj.get(tid) === selectedProjectId)) return true;
+    return false;
+  });
+}
 
 export const PERIOD_COLORS = ["#2563EB", "#16A34A", "#EA6A35", "#9333EA", "#DB2777", "#0891B2", "#CA8A04"];
 

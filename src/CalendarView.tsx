@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "./api";
 import type { PeriodInput, PlanPeriod, PriorityGoal, Project, Task } from "./types";
-import { PERIOD_COLORS, addDays, isoDay, monthWeeks, parseDay, periodPhase, periodProgress, periodWhen, weekBars } from "./calendarState";
+import { ALL_PROJECTS_TAB, PERIOD_COLORS, addDays, isoDay, monthWeeks, parseDay, periodPhase, periodProgress, periodWhen, periodsForProject, weekBars } from "./calendarState";
 
 interface Props {
   goals: PriorityGoal[];
   tasks: Task[];
   projects: Project[];
+  selectedProjectId?: string;
   onOpenTask: (taskId: string) => void;
 }
 
@@ -18,9 +19,9 @@ const LANE_H = 20;
 
 type Draft = PeriodInput & { id?: string };
 
-export default function CalendarView({ goals, tasks, projects, onOpenTask }: Props) {
+export default function CalendarView({ goals, tasks, projects, selectedProjectId = ALL_PROJECTS_TAB, onOpenTask }: Props) {
   const today = isoDay(new Date());
-  const [periods, setPeriods] = useState<PlanPeriod[]>([]);
+  const [allPeriods, setAllPeriods] = useState<PlanPeriod[]>([]);
   const [month, setMonth] = useState(() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() }; });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -28,7 +29,13 @@ export default function CalendarView({ goals, tasks, projects, onOpenTask }: Pro
   const [ticketQuery, setTicketQuery] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const load = useCallback(() => api.listPeriods().then(setPeriods).catch(e => setErr(String(e?.message || e))), []);
+  const isGlobal = !selectedProjectId || selectedProjectId === ALL_PROJECTS_TAB;
+  const periods = useMemo(
+    () => periodsForProject(allPeriods, tasks, selectedProjectId),
+    [allPeriods, tasks, selectedProjectId],
+  );
+
+  const load = useCallback(() => api.listPeriods().then(setAllPeriods).catch(e => setErr(String(e?.message || e))), []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { setConfirmDelete(false); setTicketQuery(""); }, [selectedId]);
 
@@ -48,13 +55,27 @@ export default function CalendarView({ goals, tasks, projects, onOpenTask }: Pro
 
   const newPeriod = (start = today) => {
     setSelectedId(null);
-    setDraft({ title: "", startDate: start, endDate: addDays(start, 13), color: PERIOD_COLORS[periods.length % PERIOD_COLORS.length], note: "" });
+    setDraft({
+      title: "",
+      startDate: start,
+      endDate: addDays(start, 13),
+      color: PERIOD_COLORS[periods.length % PERIOD_COLORS.length],
+      note: "",
+      projectId: isGlobal ? "" : selectedProjectId,
+    });
   };
   const save = async () => {
     if (!draft) return;
     setErr("");
     try {
-      const input: PeriodInput = { title: draft.title, startDate: draft.startDate, endDate: draft.endDate, color: draft.color, note: draft.note };
+      const input: PeriodInput = {
+        title: draft.title,
+        startDate: draft.startDate,
+        endDate: draft.endDate,
+        color: draft.color,
+        note: draft.note,
+        projectId: draft.projectId ?? "",
+      };
       const saved = draft.id ? await api.updatePeriod(draft.id, input) : await api.createPeriod(input);
       await load();
       setDraft(null);
@@ -112,6 +133,9 @@ export default function CalendarView({ goals, tasks, projects, onOpenTask }: Pro
           <button type="button" className="ghost" onClick={() => { const d = new Date(); setMonth({ y: d.getFullYear(), m: d.getMonth() }); }}>Today</button>
           <button type="button" className="ghost" onClick={() => shiftMonth(1)} aria-label="Next month">▶</button>
           <strong>{MONTHS[month.m]} {month.y}</strong>
+          <span className="pill" style={{ marginLeft: "auto" }}>
+            {isGlobal ? "🌐 All projects" : `📁 ${projectName(selectedProjectId)}`}
+          </span>
         </div>
         <div className="cal-weekdays">{WEEKDAYS.map(d => <span key={d}>{d}</span>)}</div>
         <div className="cal-weeks">
@@ -160,6 +184,12 @@ export default function CalendarView({ goals, tasks, projects, onOpenTask }: Pro
           <div className="cal-form">
             <h3>{draft.id ? "Edit period" : "New period"}</h3>
             <label>Title<input autoFocus value={draft.title} placeholder="Sprint 1, January, Q1 launch…" onChange={e => setDraft({ ...draft, title: e.target.value })} /></label>
+            <label>Project
+              <select value={draft.projectId || ""} onChange={e => setDraft({ ...draft, projectId: e.target.value })}>
+                <option value="">🌐 Global (All projects)</option>
+                {projects.map(p => <option key={p.id} value={p.id}>📁 {p.name}</option>)}
+              </select>
+            </label>
             <div className="cal-form-dates">
               <label>From<input type="date" value={draft.startDate} onChange={e => setDraft({ ...draft, startDate: e.target.value })} /></label>
               <label>To<input type="date" value={draft.endDate} onChange={e => setDraft({ ...draft, endDate: e.target.value })} /></label>
@@ -239,7 +269,7 @@ export default function CalendarView({ goals, tasks, projects, onOpenTask }: Pro
                 {confirmDelete
                   ? <><button type="button" className="ghost" onClick={() => setConfirmDelete(false)}>Keep</button><button type="button" className="danger" onClick={remove}>Delete period</button></>
                   : <button type="button" className="ghost" onClick={() => setConfirmDelete(true)} title="Its goals and tickets stay">Delete…</button>}
-                <button type="button" className="ghost" onClick={() => setDraft({ id: selected.id, title: selected.title, startDate: selected.startDate, endDate: selected.endDate, color: selected.color, note: selected.note })}>Edit</button>
+                <button type="button" className="ghost" onClick={() => setDraft({ id: selected.id, title: selected.title, startDate: selected.startDate, endDate: selected.endDate, color: selected.color, note: selected.note, projectId: selected.projectId || "" })}>Edit</button>
               </div>
             </div>
           );
