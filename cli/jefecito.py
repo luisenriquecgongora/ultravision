@@ -15,9 +15,26 @@ DEFAULT_STATUSES = [
 ]
 
 def db_path():
-    p = os.environ.get("JEFECITO_DB")
+    p = os.environ.get("ULTRAVISION_DB") or os.environ.get("JEFECITO_DB")
     if p: return Path(p)
     return Path.home() / ".jefecito" / "jefecito.db"
+
+def normalize_agent_key(raw):
+    s = (raw or "").strip().lower()
+    if not s: return ""
+    if s in ("local", "ollama", "emiliano", "emiliano (local)"): return "emiliano"
+    if s in ("claude", "claude-code"): return "claude"
+    if s in ("agy", "antigravity"): return "agy"
+    if s in ("codex", "openai-codex"): return "codex"
+    return s
+
+def filter_rows_by_agent(rows, agent):
+    if not agent or agent.strip().lower() == "all":
+        return rows
+    want = normalize_agent_key(agent)
+    if want in ("unassigned", "none"):
+        return [r for r in rows if not normalize_agent_key(r.get("preferredHarness") or r.get("preferred_harness"))]
+    return [r for r in rows if normalize_agent_key(r.get("preferredHarness") or r.get("preferred_harness")) == want]
 
 def api_info():
     url = os.environ.get("JEFECITO_API_URL")
@@ -382,7 +399,7 @@ def cmd_list(args):
     qs = "&".join([f"{k}={urllib.request.quote(str(v))}" for k,v in q.items() if v])
     api = api_request("GET", "/api/tasks?" + qs)
     if api is not None:
-        rows = api
+        rows = filter_rows_by_agent(api, getattr(args, "agent", None))
         if args.format == "json": print(json.dumps(rows, ensure_ascii=False))
         else:
             for r in rows: print(f"{r['id']}	{r['status']:<11}	{r['priority']}	{r.get('projectId',r.get('project_id',''))}	{r['title']}")
@@ -398,7 +415,7 @@ def cmd_list(args):
     if args.repo: sql += " AND repo_path=?"; p.append(args.repo)
     if args.q: sql += " AND (LOWER(title) LIKE ? OR LOWER(id) LIKE ? OR LOWER(repo_path) LIKE ?)"; like=f"%{args.q.lower()}%"; p += [like,like,like]
     sql += " ORDER BY CASE status WHEN 'in_progress' THEN 0 WHEN 'ready' THEN 1 WHEN 'review' THEN 2 WHEN 'blocked' THEN 3 WHEN 'backlog' THEN 4 WHEN 'done' THEN 5 ELSE 6 END, " + PRIORITY_ORDER_SQL + ", updated_at DESC"
-    rows = [row(r) for r in conn.execute(sql,p).fetchall()]
+    rows = filter_rows_by_agent([row(r) for r in conn.execute(sql,p).fetchall()], getattr(args, "agent", None))
     if args.format == "json": print(json.dumps(rows, ensure_ascii=False))
     else:
         for r in rows: print(f"{r['id']}	{r['status']:<11}	{r['priority']}	{r.get('project_id','')}	{r['title']}")
@@ -1356,7 +1373,7 @@ def main():
         sp.add_argument("--harness", default=os.environ.get("JEFECITO_HARNESS","cli"))
         sp.add_argument("--session", default=os.environ.get("JEFECITO_SESSION",""))
     a=sub.add_parser("add"); a.add_argument("title"); a.add_argument("--description"); a.add_argument("--status", default="backlog"); a.add_argument("--priority", default="normal", help="urgent, high, normal or low (P0-P3 also work)"); a.add_argument("--kind", default="task"); a.add_argument("--project"); a.add_argument("--repo"); a.add_argument("--branch"); a.add_argument("--owner"); a.add_argument("--acceptance"); a.add_argument("--notes"); a.add_argument("--parent", help="create as a child of this ticket (epic)"); a.add_argument("--assign-harness", help="target harness for this ticket (e.g. local, agy, claude, codex, opencode, grok)"); a.add_argument("--assign-model", help="optional local model for local/ollama harness (e.g. qwen2.5-coder:3b)"); common(a); a.set_defaults(fn=cmd_add)
-    l=sub.add_parser("list"); l.add_argument("--status"); l.add_argument("--project"); l.add_argument("--repo"); l.add_argument("-q"); l.add_argument("--parent", help="only direct children of this ticket"); l.add_argument("--format", choices=["json","text"], default="text"); l.set_defaults(fn=cmd_list)
+    l=sub.add_parser("list"); l.add_argument("--status"); l.add_argument("--project"); l.add_argument("--repo"); l.add_argument("-q"); l.add_argument("--parent", help="only direct children of this ticket"); l.add_argument("--agent", help="filter by recommended agent (e.g. emiliano, local, claude, agy, codex, unassigned)"); l.add_argument("--format", choices=["json","text"], default="text"); l.set_defaults(fn=cmd_list)
     n=sub.add_parser("next"); n.add_argument("--project"); n.add_argument("--repo"); n.add_argument("--epic", help="only tickets under this epic"); n.add_argument("--format", choices=["json","text"], default="text"); n.set_defaults(fn=cmd_next)
     mv=sub.add_parser("move", help="set or clear a ticket's parent epic"); mv.add_argument("id"); mv.add_argument("--parent", required=True, help="parent ticket ID, or 'none' to clear"); mv.add_argument("--direct-db", action="store_true"); common(mv); mv.set_defaults(fn=cmd_move)
     tre=sub.add_parser("tree", help="a ticket and its children with progress"); tre.add_argument("id"); tre.add_argument("--format", choices=["json","text"], default="text"); tre.set_defaults(fn=cmd_tree)
