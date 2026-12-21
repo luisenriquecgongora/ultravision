@@ -362,10 +362,10 @@ export function TerminalPanel({ task, onRunningChange, standalone = false, build
             {localModels.map(m => <option key={m} value={m}>{m}</option>)}
           </select>
         )}
-        <button className="ghost" disabled={!ready} onClick={startHarness} title={`Start a new ${harness.label} session with no message (Jefecito records it so Resume can reopen it)`}>Start</button>
+        <button className="ghost" disabled={!ready} onClick={startHarness} title={`Start a new ${harness.label} session with no message (UltraVision records it so Resume can reopen it)`}>Start</button>
         {resume && (
           <span className="resume-group">
-            <button className="ghost" disabled={!ready} onClick={resumeHarness} title={`Reopen this ticket's own ${harness.label} conversation (by its id when recorded or found; otherwise the folder's most recent). History is kept on disk, so a Jefecito restart does not lose it.`}>⟲ Resume</button>
+            <button className="ghost" disabled={!ready} onClick={resumeHarness} title={`Reopen this ticket's own ${harness.label} conversation (by its id when recorded or found; otherwise the folder's most recent). History is kept on disk, so an UltraVision restart does not lose it.`}>⟲ Resume</button>
             {resume.pick !== resume.last && <button className="ghost resume-pick" disabled={!ready} onClick={() => launch(resume.pick)} title={`Type "${resume.pick}": choose which conversation to reopen (use this when several tickets share the folder)`}>…</button>}
           </span>
         )}
@@ -419,7 +419,7 @@ export function TerminalPanel({ task, onRunningChange, standalone = false, build
       {resumeNote && <div className="terminal-note muted">{resumeNote}</div>}
       {error && <div className="terminal-error">{error}</div>}
       <div className="terminal-host" ref={host} />
-      <div className="muted terminal-hint">Runs in this ticket's repo with <span className="mono">JEFECITO_TASK_ID={task.id}</span>. Leaving the tab keeps it running.</div>
+      <div className="muted terminal-hint">Runs in this ticket's repo with <span className="mono">ULTRAVISION_TASK_ID={task.id}</span>. Leaving the tab keeps it running.</div>
     </div>
   );
 }

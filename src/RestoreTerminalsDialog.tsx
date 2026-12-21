@@ -176,7 +176,7 @@ export function RestoreTerminalsDialog({ projects, tails, onDone }: {
             <section>
               <div className="restore-section-head">
                 <strong>Still running ({running.length})</strong>
-                <span className="muted">kept running while Jefecito was closed; unticked ones are stopped</span>
+                <span className="muted">kept running while UltraVision was closed; unticked ones are stopped</span>
                 <button type="button" className="ghost" onClick={() => setAll("running", !running.every(i => i.checked))}>{running.every(i => i.checked) ? "Untick all" : "Tick all"}</button>
               </div>
               {running.map(i => {

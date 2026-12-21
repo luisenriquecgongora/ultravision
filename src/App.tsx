@@ -115,7 +115,7 @@ const WORKFLOW_PRESETS: Record<string, { label: string; devBranch: string; prote
     policy: [
       "- Take full autonomy from planning and implementation through tests and merging into `dev`.",
       "- Run project verification/tests before merging into `dev`; fix failures autonomously.",
-      "- HARD STOP: Never merge or push directly to `main`, `master`, or `prod`. Request human confirmation in Jefecito (`jefecito gate request`) and wait for explicit approval before promoting to production.",
+      "- HARD STOP: Never merge or push directly to `main`, `master`, or `prod`. Request human confirmation in UltraVision (`ultravision gate request`) and wait for explicit approval before promoting to production.",
     ].join("\n"),
   },
   full_review: {
@@ -510,7 +510,7 @@ export default function App() {
   const [showProjectConfig, setShowProjectConfig] = useState(false);
   const [configProjectId, setConfigProjectId] = useState<string>("");
   const [configProjectName, setConfigProjectName] = useState<string>("");
-  const [configProjectPrefix, setConfigProjectPrefix] = useState<string>("JEF");
+  const [configProjectPrefix, setConfigProjectPrefix] = useState<string>("ULT");
   const [configProjectPrimary, setConfigProjectPrimary] = useState<string>("");
   const [configProjectPaths, setConfigProjectPaths] = useState<string[]>([]);
   const [configNewPath, setConfigNewPath] = useState<string>("");
@@ -555,7 +555,7 @@ export default function App() {
 
   function suggestPrefixFromName(name: string) {
     const clean = name.toUpperCase().replace(/[^A-Z0-9]/g, "");
-    return clean.slice(0, 3) || "JEF";
+    return clean.slice(0, 3) || "ULT";
   }
 
   function openProjectConfig(pid: string) {
@@ -563,7 +563,7 @@ export default function App() {
     if (!p) return;
     setConfigProjectId(pid);
     setConfigProjectName(p.name);
-    setConfigProjectPrefix(p.ticketPrefix || "JEF");
+    setConfigProjectPrefix(p.ticketPrefix || "ULT");
     setConfigProjectPrimary(p.primaryPath || (p.paths[0] || ""));
     setConfigProjectPaths([...p.paths]);
     setConfigNewPath("");
@@ -1499,7 +1499,7 @@ export default function App() {
               onClick={() => { if (renamingTabId !== pj.id) { setAllProjectsMode(false); switchProject(pj.id); } }}
               onDoubleClick={() => { tabRenameCancelled.current = false; setRenamingTabId(pj.id); setTabNameDraft(pj.name); }}
               onContextMenu={e => { e.preventDefault(); setTabContextMenu({ x:e.clientX, y:e.clientY, projectId:pj.id }); }}
-              title={`${pj.name}\nPrefix: ${pj.ticketPrefix || "JEF"}-*\nPrimary: ${pj.primaryPath || "(none)"}\nDrag left or right to reorder • Double-click to rename • Right-click for options`}
+              title={`${pj.name}\nPrefix: ${pj.ticketPrefix || "ULT"}-*\nPrimary: ${pj.primaryPath || "(none)"}\nDrag left or right to reorder • Double-click to rename • Right-click for options`}
             >
               <span className="tab-icon">📁</span>
               {renamingTabId === pj.id ? (
@@ -3334,7 +3334,7 @@ export default function App() {
                 ) : (
                   <div className="muted" style={{fontSize:12, lineHeight:1.5}}>
                     No plan yet. Write one here, or attach a Markdown file from a terminal:
-                    <div className="mono" style={{marginTop:6, fontSize:11}}>jefecito plan {selected.id} --file plan.md</div>
+                    <div className="mono" style={{marginTop:6, fontSize:11}}>ultravision plan {selected.id} --file plan.md</div>
                   </div>
                 )}
               </div>
@@ -4368,7 +4368,7 @@ export default function App() {
             <div style={{padding:14, borderBottom:"1px solid var(--border)", fontWeight:600}}>Project paths / location</div>
             <div style={{padding:14, display:"grid", gap:10}}>
               {(() => { const p = projects.find(x=>x.id===activeProjectId) || projects[0]; if (!p) return <div className="muted">No project.</div>; return (<>
-                <div className="muted" style={{fontSize:12}}><strong>{p.name}</strong> — primary folder used by “Copy ref” when task repo is empty. Moving/changing here updates Jefecito reference only (does not move files on disk).</div>
+                <div className="muted" style={{fontSize:12}}><strong>{p.name}</strong> — primary folder used by “Copy ref” when task repo is empty. Moving/changing here updates UltraVision reference only (does not move files on disk).</div>
                 <div style={{display:"flex", gap:8}}>
                   <input value={newPathInput} onChange={e=>setNewPathInput(e.target.value)} placeholder="Add folder/repo path..." style={{flex:1}} />
                   <button className="ghost" onClick={async ()=>{ try{ const { open } = await import("@tauri-apps/plugin-dialog"); const picked = await open({directory:true,multiple:false,title:"Select project folder"}); if(picked) setNewPathInput(String(picked)); }catch(e){ console.error(e); setErr(String(e)); } }}>Browse...</button>
@@ -4460,7 +4460,7 @@ ${path}`)) return; await api.removeProjectPath(p.id,path); await refresh(); }}>R
       )}
 
       {showProjectConfig && (() => {
-        const previewPrefix = sanitizePrefix(configProjectPrefix) || "JEF";
+        const previewPrefix = sanitizePrefix(configProjectPrefix) || "ULT";
         const sortedPaths = [...configProjectPaths].sort((a, b) => {
           if (a === configProjectPrimary) return -1;
           if (b === configProjectPrimary) return 1;
@@ -4499,7 +4499,7 @@ ${path}`)) return; await api.removeProjectPath(p.id,path); await refresh(); }}>R
                     className="mono"
                     value={configProjectPrefix}
                     onChange={e=>setConfigProjectPrefix(sanitizePrefix(e.target.value))}
-                    placeholder="JEF"
+                    placeholder="ULT"
                     maxLength={8}
                     style={{fontSize:13, fontWeight:600, letterSpacing:"0.04em"}}
                   />
@@ -4755,7 +4755,7 @@ ${path}`)) return; await api.removeProjectPath(p.id,path); await refresh(); }}>R
                     if(name) {
                       await api.renameProject(configProjectId, name);
                     }
-                    await api.setProjectPrefix(configProjectId, sanitizePrefix(configProjectPrefix) || "JEF");
+                    await api.setProjectPrefix(configProjectId, sanitizePrefix(configProjectPrefix) || "ULT");
                     await api.setProjectWorkflowPolicy(
                       configProjectId,
                       configWorkflowPolicy,

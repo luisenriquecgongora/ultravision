@@ -174,7 +174,7 @@ export function ScreensPanel({ taskId, onCount }: { taskId: string; onCount: (n:
       {screens.length === 0 && (
         <div className="muted screens-empty">
           No screenshots yet. For a UX change, add one <b>before</b> and one <b>after</b>. Agents can run
-          <span className="mono"> jefecito shot add {taskId} shot.png --after --caption "..."</span>
+          <span className="mono"> ultravision shot add {taskId} shot.png --after --caption "..."</span>
         </div>
       )}
 

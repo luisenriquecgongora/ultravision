@@ -53,7 +53,7 @@ export function StepsPanel({ task, onChanged }: { task: Task; onChanged: () => P
       <label>
         Steps
         {total > 0 && <span className="steps-count">{done}/{total}</span>}
-        <span className="muted steps-hint">agents: <code>jefecito step list {task.id}</code></span>
+        <span className="muted steps-hint">agents: <code>ultravision step list {task.id}</code></span>
       </label>
       {total > 0 && <div className="steps-bar" aria-hidden><i style={{ width: `${pct}%` }} /></div>}
 
