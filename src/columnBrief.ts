@@ -50,7 +50,7 @@ function prText(pr: PullRequest | undefined, branch: string): string {
 export function columnBrief(columnTicket: Task, columnLabel: string, summary: ColumnSummary, project?: Project | null): string {
   const target = (project?.protectedBranches || "").split(",").map(s => s.trim()).filter(Boolean)[0] || "main";
   const lines = [
-    `Jefecito column terminal ${columnTicket.id}: the "${columnLabel}" column of board ${project?.name || columnTicket.projectId}.`,
+    `UltraVision column terminal ${columnTicket.id}: the "${columnLabel}" column of board ${project?.name || columnTicket.projectId}.`,
     `Review every ticket in this column and merge the ones that are ready, one at a time. ${summary.rows.length} ticket${summary.rows.length === 1 ? "" : "s"}:`,
     "",
   ];
@@ -61,10 +61,10 @@ export function columnBrief(columnTicket: Task, columnLabel: string, summary: Co
   lines.push(
     "",
     "For each ticket, in this order:",
-    `1. Read it: jefecito show <ID>  (plan:  jefecito plan <ID> --raw;  steps:  jefecito step list <ID>)`,
-    "2. Review the change: the diff against its base, the acceptance criteria, and the CI checks. Fix small problems on the ticket's branch; if it needs real work, leave a note (jefecito note <ID> \"...\") and move on.",
-    `3. When it is ready, request the merge gate:  jefecito gate request <ID> --gate merge_prod --branch ${target} --summary "what changed + how it was verified"`,
-    `4. STOP for that ticket until a person approves it in the column panel. Check:  jefecito gate check <ID> --branch ${target}`,
+    `1. Read it: ultravision show <ID>  (plan:  ultravision plan <ID> --raw;  steps:  ultravision step list <ID>)`,
+    "2. Review the change: the diff against its base, the acceptance criteria, and the CI checks. Fix small problems on the ticket's branch; if it needs real work, leave a note (ultravision note <ID> \"...\") and move on.",
+    `3. When it is ready, request the merge gate:  ultravision gate request <ID> --gate merge_prod --branch ${target} --summary "what changed + how it was verified"`,
+    `4. STOP for that ticket until a person approves it in the column panel. Check:  ultravision gate check <ID> --branch ${target}`,
     "5. Only after it is approved: merge the PR (no force-push, no history rewrite), then move the ticket on and note the merge commit.",
     "",
     "Rules:",

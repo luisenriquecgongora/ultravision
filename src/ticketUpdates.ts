@@ -316,9 +316,9 @@ export function appendUiScreenshotRule(lines: string[], t: Task) {
     "UI Changes: Before/After Screenshots (required when anything visible changes):",
     "- Before editing UI (pages, components, styles, layout, copy), capture the current screen; after the change, capture the same screen in the same state and size.",
     "- Run the app locally and capture with whatever you have: a browser automation tool (Playwright/Chrome), the app's own screenshot script, or the OS screenshot tool. Save PNGs outside the repo; never commit them.",
-    `- Attach them to the ticket:  jefecito shot add ${t.id} <before.png> --before --caption "<screen + state>"`,
-    `                              jefecito shot add ${t.id} <after.png> --after --caption "<screen + state>"`,
-    `- Check what is attached:     jefecito shot list ${t.id}`,
+    `- Attach them to the ticket:  ultravision shot add ${t.id} <before.png> --before --caption "<screen + state>"`,
+    `                              ultravision shot add ${t.id} <after.png> --after --caption "<screen + state>"`,
+    `- Check what is attached:     ultravision shot list ${t.id}`,
     "- If the UI cannot be run or captured, say so and why in the ticket note instead of skipping silently.",
   );
 }
@@ -328,10 +328,10 @@ export function appendPlanRule(lines: string[], t: Task) {
   lines.push(
     "",
     "Plans: Save to the Ticket (required whenever you write a plan, proposal or design):",
-    `- Store it in the ticket's Plan tab, not only in chat or a repo file:  jefecito plan ${t.id} --file <plan.md> --reason "<why>"   (or --file - to read stdin)`,
+    `- Store it in the ticket's Plan tab, not only in chat or a repo file:  ultravision plan ${t.id} --file <plan.md> --reason "<why>"   (or --file - to read stdin)`,
     "- Update it there whenever the plan changes; a plan kept in a repo doc is copied to the Plan tab too.",
     "- Every save is kept as a version, shown with its reason. Always say why it changed (--reason). A correction or addition to the current plan: add --amend (Amend 1.1, 1.2...). A different approach or a rewrite: add --new-version (Plan 2, Plan 3).",
-    `- Check what is stored:        jefecito plan ${t.id} --raw`,
+    `- Check what is stored:        ultravision plan ${t.id} --raw`,
   );
 }
 
@@ -346,7 +346,7 @@ export function appendCuriosityRule(lines: string[], p?: Project | null) {
     "",
     "Research Room (curiosity switch is on for this board):",
     "- If you notice something worth exploring beyond this ticket, file it as a proposal instead of doing it:",
-    `  jefecito propose "<title>" -d "<why, what you saw, how to check it>" --project ${p.id}`,
+    `  ultravision propose "<title>" -d "<why, what you saw, how to check it>" --project ${p.id}`,
     `- Proposals only: never start, branch, commit or merge for one. A person reviews it in the Research lab. At most ${p.curiosityBudget ?? 3} per day on this board; a refusal means the budget is used up.`,
   );
   if (topics.length) lines.push(`- Topics this board cares about: ${topics.join("; ")}`);
@@ -358,14 +358,14 @@ export function appendStepRule(lines: string[], t: Task) {
   lines.push("", "Steps: Work Step by Step (shown as nodes on the ticket and card):");
   if (total > 0) {
     lines.push(
-      `- This ticket has ${total} step${total === 1 ? "" : "s"} (${t.stepDone || 0} done). Read them first:  jefecito step list ${t.id}`,
-      "- Do them in order. Mark each one as you go:  jefecito step start <ST-id>   then   jefecito step done <ST-id> --note \"what changed\"",
+      `- This ticket has ${total} step${total === 1 ? "" : "s"} (${t.stepDone || 0} done). Read them first:  ultravision step list ${t.id}`,
+      "- Do them in order. Mark each one as you go:  ultravision step start <ST-id>   then   ultravision step done <ST-id> --note \"what changed\"",
     );
   } else {
-    lines.push(`- For work with several parts, add the steps before you start:  jefecito step add ${t.id} "<step>"`);
-    lines.push("- Mark each one as you go:  jefecito step start <ST-id>   then   jefecito step done <ST-id> --note \"what changed\"");
+    lines.push(`- For work with several parts, add the steps before you start:  ultravision step add ${t.id} "<step>"`);
+    lines.push("- Mark each one as you go:  ultravision step start <ST-id>   then   ultravision step done <ST-id> --note \"what changed\"");
   }
-  lines.push("- Skip a step that turned out unnecessary (jefecito step skip <ST-id> --note \"why\"); add steps you discover.");
+  lines.push("- Skip a step that turned out unnecessary (ultravision step skip <ST-id> --note \"why\"); add steps you discover.");
 }
 
 function appendWorkflowGuardrails(lines: string[], t: Task, p?: Project | null) {
@@ -382,8 +382,8 @@ function appendWorkflowGuardrails(lines: string[], t: Task, p?: Project | null) 
   if (protBranches.length) {
     lines.push(`- HARD STOP (Human confirmation required): ${protBranches.join(", ")}`);
     lines.push(`- Before merging/pushing to [${protBranches.join(", ")}], run:`);
-    lines.push(`  jefecito gate request ${t.id} --gate merge_prod --branch ${protBranches[0]} --summary "summary + verification"`);
-    lines.push(`  Then STOP and wait for explicit human approval in Jefecito (verify via: jefecito gate check ${t.id} --branch ${protBranches[0]}).`);
+    lines.push(`  ultravision gate request ${t.id} --gate merge_prod --branch ${protBranches[0]} --summary "summary + verification"`);
+    lines.push(`  Then STOP and wait for explicit human approval in UltraVision (verify via: ultravision gate check ${t.id} --branch ${protBranches[0]}).`);
   }
   if (p?.workflowPolicy?.trim()) {
     lines.push("- Project rules:");
@@ -442,30 +442,30 @@ function buildStatusCompletionLines(
     const pipeline = reviewCols.map(s => `${s.key} (${s.label})`).join(" -> ");
     const out: string[] = [
       `${pre}Board review pipeline: ${pipeline} -> done`,
-      `${pre}When ready on branch: jefecito status ${taskId} ${first.key}${flags} --note "summary of changes & verification"`,
+      `${pre}When ready on branch: ultravision status ${taskId} ${first.key}${flags} --note "summary of changes & verification"`,
     ];
     if (devCol && devCol.key !== first.key) {
       out.push(
-        `${pre}When integrated in dev: jefecito status ${taskId} ${devCol.key}${flags} --note "summary of changes & verification"`,
+        `${pre}When integrated in dev: ultravision status ${taskId} ${devCol.key}${flags} --note "summary of changes & verification"`,
       );
     }
     out.push(
-      `${pre}Do NOT run \`jefecito done\` while work is only on a branch or dev — \`done\` is only after \`${last.key}\` (${last.label}).`,
+      `${pre}Do NOT run \`ultravision done\` while work is only on a branch or dev — \`done\` is only after \`${last.key}\` (${last.label}).`,
     );
     return out;
   }
 
   if (reviewCols.length === 1) {
     const only = reviewCols[0];
-    const cmd = only.key === "review" ? `jefecito review ${taskId}` : `jefecito status ${taskId} ${only.key}`;
+    const cmd = only.key === "review" ? `ultravision review ${taskId}` : `ultravision status ${taskId} ${only.key}`;
     return [
       `${pre}Ready for review: ${cmd}${flags} --note "summary of changes & verification"`,
-      `${pre}Only when accepted/complete: jefecito done ${taskId}${flags} --note "summary of changes & verification"`,
+      `${pre}Only when accepted/complete: ultravision done ${taskId}${flags} --note "summary of changes & verification"`,
     ];
   }
 
   return [
-    `${pre}When done:     jefecito done ${taskId}${flags} --note "summary of changes & verification"`,
+    `${pre}When done:     ultravision done ${taskId}${flags} --note "summary of changes & verification"`,
   ];
 }
 
@@ -482,7 +482,7 @@ function formatContinuationPrompt(t: Task, ctx: CopyPromptContext): string {
   const lines: string[] = [
     `# CONTINUATION & HANDOFF PROMPT — ${t.id}`,
     "",
-    `You are resuming work in progress on Jefecito ticket ${t.id}: ${t.title}.`,
+    `You are resuming work in progress on UltraVision ticket ${t.id}: ${t.title}.`,
     "Do NOT restart from scratch or re-litigate completed work. First ground yourself in the current repo/git state and the latest updates below, then continue cleanly from the latest checkpoint.",
     "",
     "## 1. Objective & Task Metadata",
@@ -524,7 +524,7 @@ function formatContinuationPrompt(t: Task, ctx: CopyPromptContext): string {
       lines.push(`  - [${item.timestamp || "-"}] [${categoryTag(item.category)}] ${item.title}${actorStr ? ` (${actorStr})` : ""}${bodyPreview}`);
     }
     if (nonCommitUpdates.length > timelineSlice.length) {
-      lines.push(`  - ... (${nonCommitUpdates.length - timelineSlice.length} older updates omitted; run \`jefecito show ${t.id}\` for full history)`);
+      lines.push(`  - ... (${nonCommitUpdates.length - timelineSlice.length} older updates omitted; run \`ultravision show ${t.id}\` for full history)`);
     }
   }
 
@@ -535,7 +535,7 @@ function formatContinuationPrompt(t: Task, ctx: CopyPromptContext): string {
       lines.push(`  ${noteLine}`);
     }
     if (bounded.truncated) {
-      lines.push(`  (truncated; run \`jefecito show ${t.id}\` for complete notes)`);
+      lines.push(`  (truncated; run \`ultravision show ${t.id}\` for complete notes)`);
     }
   }
 
@@ -584,12 +584,12 @@ function formatContinuationPrompt(t: Task, ctx: CopyPromptContext): string {
     "3. Continue implementation cleanly from the latest checkpoint without redoing completed work.",
     `4. Commit standard: <type>(<scope>): [${t.id}] <imperative description> (trailer: Ref: ${t.id}).`,
     "5. Run project verification/tests and confirm all checks pass before concluding.",
-    "6. Keep Jefecito updated with concrete evidence:",
-    `   - Progress update: jefecito note ${t.id} --append --note "what changed + verification evidence"`,
-    `   - If blocked:      jefecito block ${t.id} --note "exact blocker & what was tried"`,
+    "6. Keep UltraVision updated with concrete evidence:",
+    `   - Progress update: ultravision note ${t.id} --append --note "what changed + verification evidence"`,
+    `   - If blocked:      ultravision block ${t.id} --note "exact blocker & what was tried"`,
     ...buildStatusCompletionLines(t.id, ctx, { prefix: "   - " }),
-    `   - If stopping early: jefecito note ${t.id} --append --note "Resume point: <exact next step & files>"`,
-    `   - Live full state: jefecito show ${t.id}`,
+    `   - If stopping early: ultravision note ${t.id} --append --note "Resume point: <exact next step & files>"`,
+    `   - Live full state: ultravision show ${t.id}`,
   );
 
   return lines.join("\n");
@@ -604,7 +604,7 @@ export const COPY_MODE_INFO: Record<CopyMode, { label: string; contains: string;
   },
   prompt: {
     label: "Copy: prompt",
-    contains: "Ticket facts plus coding-agent instructions: folder, branch and commit standards, workflow guardrails, and the jefecito start/block/done commands.",
+    contains: "Ticket facts plus coding-agent instructions: folder, branch and commit standards, workflow guardrails, and the ultravision start/block/done commands.",
     useWhen: "Starting a fresh agent session (Claude Code, Codex, Cursor...) on a ticket nobody has worked on yet.",
   },
   continuation: {
@@ -614,13 +614,13 @@ export const COPY_MODE_INFO: Record<CopyMode, { label: string; contains: string;
   },
   handoff: {
     label: "Copy: prompt + reference",
-    contains: "Everything in \"prompt\" plus a reference block (task ID, project, folder, status, and `jefecito show` to fetch the latest details).",
+    contains: "Everything in \"prompt\" plus a reference block (task ID, project, folder, status, and `ultravision show` to fetch the latest details).",
     useWhen: "Handing the ticket to another agent or teammate who should look up its current state themselves.",
   },
   coordinator: {
     label: "Copy: coordinator full",
     contains: "Everything in \"prompt + reference\" plus the claim/note/block/done procedure with --harness/--actor and the recent event log.",
-    useWhen: "An orchestrator or long-running agent that must claim the ticket and keep Jefecito updated with progress notes across sessions.",
+    useWhen: "An orchestrator or long-running agent that must claim the ticket and keep UltraVision updated with progress notes across sessions.",
   },
 };
 
@@ -638,7 +638,7 @@ export function formatTaskCopyText(t: Task, mode: CopyMode, ctx: CopyPromptConte
   const folder = t.repoPath || p?.primaryPath || "";
   const branchName = t.branch || `feat/${t.id}-${slugify(t.title)}`;
   const lines: string[] = [
-    `Jefecito task: ${t.id}`,
+    `UltraVision task: ${t.id}`,
     `Title: ${t.title}`,
   ];
   if (t.preferredHarness) {
@@ -660,7 +660,7 @@ export function formatTaskCopyText(t: Task, mode: CopyMode, ctx: CopyPromptConte
   lines.push(
     "",
     "Prompt for coding agent:",
-    `Work on Jefecito task ${t.id}: ${t.title}.`,
+    `Work on UltraVision task ${t.id}: ${t.title}.`,
     `Use folder/cwd: ${folder || "[confirm correct folder]"}. If inside current workspace, use it as project location.`,
     `Git branch standard: ${branchName}`,
     `Commit message standard: <type>(<scope>): [${t.id}] <imperative description>`,
@@ -676,9 +676,9 @@ export function formatTaskCopyText(t: Task, mode: CopyMode, ctx: CopyPromptConte
   lines.push(
     "",
     "Ticket Status Updates (run via terminal as you progress):",
-    `- When starting: jefecito start ${t.id}`,
-    `- If blocked:    jefecito block ${t.id} --note "reason"`,
-    `- Sub-tickets:   jefecito add "<title>" --parent ${t.id} --assign-harness emiliano --assign-model <model>  (route simple/boilerplate subtasks to Emiliano local models, or agy/opencode/claude/codex to conserve cloud quota)`,
+    `- When starting: ultravision start ${t.id}`,
+    `- If blocked:    ultravision block ${t.id} --note "reason"`,
+    `- Sub-tickets:   ultravision add "<title>" --parent ${t.id} --assign-harness emiliano --assign-model <model>  (route simple/boilerplate subtasks to Emiliano local models, or agy/opencode/claude/codex to conserve cloud quota)`,
     ...buildStatusCompletionLines(t.id, ctx, { prefix: "- " }),
     "",
     "Read task details, implement/fix, run relevant verification, and report what changed."
@@ -692,17 +692,17 @@ export function formatTaskCopyText(t: Task, mode: CopyMode, ctx: CopyPromptConte
       `- Project: ${p?.name || t.projectId}`,
       `- Folder: ${folder || "(confirm)"}`,
       `- Status/Priority: ${t.status} / ${t.priority}`,
-      `- Latest details: jefecito show ${t.id}`,
+      `- Latest details: ultravision show ${t.id}`,
     );
   }
   if (mode === "coordinator") {
     const recent = ctx.events.slice(0, 8).map(ev => `- ${ev.createdAt} ${ev.eventType} ${ev.actor}/${ev.harness}${ev.note ? ": " + ev.note : ""}`);
     lines.push(
       "",
-      "Coordinator procedure (update Jefecito, not just terminal):",
-      `- Claim/start: jefecito claim ${t.id} --harness <agent> --actor <agent> && jefecito start ${t.id} --harness <agent> --actor <agent>`,
-      `- Progress note: jefecito note ${t.id} --append --harness <agent> --actor <agent> --note "analysis/progress..."`,
-      `- Blocked: jefecito block ${t.id} --harness <agent> --actor <agent> --note "reason"`,
+      "Coordinator procedure (update UltraVision, not just terminal):",
+      `- Claim/start: ultravision claim ${t.id} --harness <agent> --actor <agent> && ultravision start ${t.id} --harness <agent> --actor <agent>`,
+      `- Progress note: ultravision note ${t.id} --append --harness <agent> --actor <agent> --note "analysis/progress..."`,
+      `- Blocked: ultravision block ${t.id} --harness <agent> --actor <agent> --note "reason"`,
       ...buildStatusCompletionLines(t.id, ctx, { prefix: "- ", extraFlags: "--harness <agent> --actor <agent>" }),
       "- Record in task notes: theme/scope, analysis/findings, files changed, commands/tests run, screenshots/artifacts paths, open risks, next step.",
       "- If task stops/resumes: add a note with current state and resume point before ending session.",

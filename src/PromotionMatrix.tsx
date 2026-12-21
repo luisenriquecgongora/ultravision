@@ -170,7 +170,7 @@ export function PromotionMatrix({ projectId, tasks, query, statusMeta, onOpen }:
       {syncMsg && <div style={{ fontSize: 11, marginBottom: 6 }} className="muted">{syncMsg}</div>}
       {matrix && matrix.environments.length === 0 && (
         <div className="muted" style={{ fontSize: 11, marginBottom: 6 }}>
-          No deployments recorded yet, so there is no prod column. Use 🚀 Sync deployments (GitHub), "Mark deployed" in the Commit graph, or <span className="mono">jefecito deploy mark</span> from a deploy script.
+          No deployments recorded yet, so there is no prod column. Use 🚀 Sync deployments (GitHub), "Mark deployed" in the Commit graph, or <span className="mono">ultravision deploy mark</span> from a deploy script.
         </div>
       )}
       {error && <div style={{ fontSize: 12, color: "var(--red)", marginBottom: 6 }}>{error}</div>}
@@ -239,7 +239,7 @@ export function PromotionMatrix({ projectId, tasks, query, statusMeta, onOpen }:
         </table>
       )}
       {matrix && matrix.scannedRepos > 0 && items.length === 0 && (
-        <div className="empty">No tickets match. Name branches like <span className="mono">feat/{matrix.prefixes[0] || "JEF"}-1A2B3C4D-slug</span> and put the ID in commit subjects.</div>
+        <div className="empty">No tickets match. Name branches like <span className="mono">feat/{matrix.prefixes[0] || "ULT"}-1A2B3C4D-slug</span> and put the ID in commit subjects.</div>
       )}
     </div>
   );
