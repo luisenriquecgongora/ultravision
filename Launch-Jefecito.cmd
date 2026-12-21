@@ -1,3 +1,3 @@
 @echo off
-cd /d "C:\Users\artlu\OracliomNew\Oracliom\jefecito"
+cd /d "%~dp0"
 npm run tauri dev

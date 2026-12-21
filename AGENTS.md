@@ -47,7 +47,7 @@ All commits must follow:
 | :--- | :--- |
 | `src/` | React/Vite/TypeScript desktop UI (command board, project workflow config, task detail/history). |
 | `src-tauri/src/` | Tauri v2 Rust backend: SQLite DB/migrations, commands, local HTTP API. |
-| `cli/jefecito.py` | Harness-agnostic Python CLI; API-first with direct SQLite fallback. |
+| `cli/ultravision.py` (`cli/jefecito.py`) | Harness-agnostic Python CLI; API-first with direct SQLite fallback. |
 | `docs/ARCHITECTURE.md` | Colored diagrams of parts and data flow; start here. |
 | `.agents/skills/` | Task playbooks for coding agents (`SKILL.md` format). `.claude/skills/<name>` symlinks to each. |
 
@@ -56,13 +56,13 @@ All commits must follow:
 - Dev UI: `npm run dev`
 - Dev desktop: `npm run tauri dev`
 - Build/package: `npm run tauri build -- -b nsis`
-- Release: every push to `main` updates the "chore: release vX.Y.Z" PR (versions in `tauri.conf.json`, `package.json`, `Cargo.toml` + `CHANGELOG.md`). Merging it tags the release and runs `release.yml`, which builds the Windows (.exe) and macOS (.dmg) installers and publishes them to the GitHub Release and Cloudflare R2 (`jefecito/latest/`, when the R2 secrets are set). Do not bump versions or tag by hand.
+- Release: every push to `main` updates the "chore: release vX.Y.Z" PR (versions in `tauri.conf.json`, `package.json`, `Cargo.toml` + `CHANGELOG.md`). Merging it tags the release and runs `release.yml`, which builds the Windows (.exe) and macOS (.dmg) installers and publishes them to the GitHub Release and Cloudflare R2 (`ultravision/latest/`, when the R2 secrets are set). Do not bump versions or tag by hand.
 - Verify: `python scripts/verify.py`
 - Hooks (once per clone): `bash scripts/setup-hooks.sh`
 
 ### 8. Gotchas
-- SQLite DB is user-local (`~/.jefecito/jefecito.db` or `JEFECITO_DB`); never commit DB/WAL files.
-- Local API discovery token lives at `~/.jefecito/api.json` or beside `JEFECITO_DB`; treat as sensitive.
+- SQLite DB is user-local (`~/.jefecito/jefecito.db`, override `ULTRAVISION_DB` or `JEFECITO_DB`); never commit DB/WAL files.
+- Local API discovery token lives at `~/.jefecito/api.json` or beside `ULTRAVISION_DB` / `JEFECITO_DB`; treat as sensitive.
 - Task statuses are per-project workflow data; avoid hardcoding default status keys in new code except migration/template defaults.
 - Tauri v2 command signatures/serde camelCase must match frontend `invoke` args.
 - Git history in task detail reads local git from `task.repoPath`; missing/invalid repo paths should degrade gracefully.

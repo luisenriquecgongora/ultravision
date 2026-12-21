@@ -1,6 +1,6 @@
 ---
 name: review-change
-description: Review a change in Jefecito before it is committed or merged. Use when asked to review, check, or sign off on changes, or before reporting a task as done.
+description: Review a change in UltraVision (formerly Jefecito) before it is committed or merged. Use when asked to review, check, or sign off on changes, or before reporting a task as done.
 ---
 
 # Review a change
