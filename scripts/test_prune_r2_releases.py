@@ -35,33 +35,33 @@ class FakeBucket:
 
 
 def bucket_with(*versions):
-    keys = ["jefecito/latest/Jefecito.exe", "jefecito/latest/version.json"]
+    keys = ["ultravision/latest/UltraVision.exe", "ultravision/latest/version.json"]
     for v in versions:
-        keys += [f"jefecito/v{v}/Jefecito.exe", f"jefecito/v{v}/version.json"]
+        keys += [f"ultravision/v{v}/UltraVision.exe", f"ultravision/v{v}/version.json"]
     return FakeBucket(keys)
 
 
 class TestRetentionCap(unittest.TestCase):
     def test_keeps_only_newest_three(self):
         s3 = bucket_with("0.1.0", "0.2.0", "0.3.0", "0.4.0", "0.5.0", "0.6.0", "0.7.0")
-        deleted = prune_prefix_releases(s3, "b", "jefecito")
+        deleted = prune_prefix_releases(s3, "b", "ultravision")
         self.assertEqual(deleted, 8)  # 4 versions x 2 files
         self.assertEqual(s3.versions(), ["latest", "v0.5.0", "v0.6.0", "v0.7.0"])
 
     def test_orders_by_semver_not_text(self):
         s3 = bucket_with("0.9.0", "0.10.0", "0.11.0", "0.12.0", "0.13.0", "0.8.0")
-        prune_prefix_releases(s3, "b", "jefecito")
+        prune_prefix_releases(s3, "b", "ultravision")
         self.assertNotIn("v0.9.0", s3.versions())  # newest by text order, oldest-but-one by semver
         self.assertIn("v0.11.0", s3.versions())
 
     def test_within_limit_deletes_nothing(self):
         s3 = bucket_with("0.1.0", "0.2.0")
-        self.assertEqual(prune_prefix_releases(s3, "b", "jefecito"), 0)
+        self.assertEqual(prune_prefix_releases(s3, "b", "ultravision"), 0)
         self.assertEqual(len(s3.versions()), 3)
 
     def test_just_published_older_hotfix_is_kept(self):
         s3 = bucket_with("1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "0.9.1")
-        prune_prefix_releases(s3, "b", "jefecito", protect_version="v0.9.1")
+        prune_prefix_releases(s3, "b", "ultravision", protect_version="v0.9.1")
         versions = s3.versions()
         self.assertIn("v0.9.1", versions)
         self.assertNotIn("v1.0.0", versions)
@@ -69,13 +69,13 @@ class TestRetentionCap(unittest.TestCase):
 
     def test_dry_run_deletes_nothing(self):
         s3 = bucket_with("0.1.0", "0.2.0", "0.3.0", "0.4.0", "0.5.0", "0.6.0")
-        self.assertEqual(prune_prefix_releases(s3, "b", "jefecito", dry_run=True), 6)  # 3 versions x 2 files
+        self.assertEqual(prune_prefix_releases(s3, "b", "ultravision", dry_run=True), 6)  # 3 versions x 2 files
         self.assertEqual(len(s3.versions()), 7)
 
     def test_latest_and_unrelated_folders_untouched(self):
         s3 = bucket_with("0.1.0", "0.2.0", "0.3.0", "0.4.0", "0.5.0", "0.6.0")
-        s3.keys.add("jefecito/notes/readme.txt")
-        prune_prefix_releases(s3, "b", "jefecito", max_keep=1)
+        s3.keys.add("ultravision/notes/readme.txt")
+        prune_prefix_releases(s3, "b", "ultravision", max_keep=1)
         self.assertEqual(s3.versions(), ["latest", "notes", "v0.6.0"])
 
     def test_cap_cannot_be_raised_or_disabled(self):

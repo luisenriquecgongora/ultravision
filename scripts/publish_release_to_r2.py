@@ -1,10 +1,10 @@
-"""Publish a Jefecito release to Cloudflare R2 (the GitHub Release gets the same files).
+"""Publish an UltraVision release to Cloudflare R2 (the GitHub Release gets the same files).
 
 Takes the installers the release workflow built on each system (all in dist/), writes
 dist/version.json (version, file, size, SHA-256 and URLs per platform), and uploads them to
 two places in the bucket:
-  jefecito/v<version>/  immutable, cached for a year
-  jefecito/latest/      short cache, always the newest release (the website links here)
+  ultravision/v<version>/  immutable, cached for a year
+  ultravision/latest/      short cache, always the newest release (the website links here)
 then enforces the retention cap. A failed prune fails the publish, so the cap can never
 be silently skipped. Every platform must be present, so a release is never half published.
 

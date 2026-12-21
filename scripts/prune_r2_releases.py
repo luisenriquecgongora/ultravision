@@ -1,6 +1,6 @@
-"""Cloudflare R2 Release Retention Pruner for Jefecito.
+"""Cloudflare R2 Release Retention Pruner for UltraVision (formerly Jefecito).
 
-Keeps at most MAX_RELEASES (3) versioned releases under the jefecito/ prefix and deletes
+Keeps at most MAX_RELEASES (3) versioned releases under the ultravision/ prefix and deletes
 older ones so the bucket does not grow without bound. The canonical latest/ folder is
 never touched. Same rule as the Yapper release flow, with a hard ceiling: the limit
 cannot be raised above 3 or switched off.
@@ -28,7 +28,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s]: %(m
 logger = logging.getLogger("r2.pruner")
 
 MAX_RELEASES = 3
-DEFAULT_PREFIX = "jefecito"
+DEFAULT_PREFIX = "ultravision"
 PROTECTED_FOLDERS = {"latest"}
 
 
@@ -139,7 +139,7 @@ def prune_prefix_releases(
 
 
 def main():
-    parser = argparse.ArgumentParser(description=f"Keep at most {MAX_RELEASES} Jefecito releases in Cloudflare R2.")
+    parser = argparse.ArgumentParser(description=f"Keep at most {MAX_RELEASES} UltraVision releases in Cloudflare R2.")
     parser.add_argument("--prefix", default=DEFAULT_PREFIX, help="Bucket folder holding the releases")
     parser.add_argument("--max-keep", type=int, default=MAX_RELEASES, help=f"Releases to keep, 1-{MAX_RELEASES}")
     parser.add_argument("--dry-run", action="store_true", help="Show what would be deleted without deleting")
