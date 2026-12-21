@@ -654,8 +654,15 @@ pub fn git_history(task_id: &str) -> SqlResult<Vec<GitCommit>> {
 }
 
 pub fn db_path() -> PathBuf {
+    if let Ok(p) = std::env::var("ULTRAVISION_DB") {
+        if !p.trim().is_empty() {
+            return PathBuf::from(p);
+        }
+    }
     if let Ok(p) = std::env::var("JEFECITO_DB") {
-        return PathBuf::from(p);
+        if !p.trim().is_empty() {
+            return PathBuf::from(p);
+        }
     }
     let base = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
     base.join(".jefecito").join("jefecito.db")
@@ -884,6 +891,7 @@ fn init(conn: &Connection) -> SqlResult<()> {
         CREATE INDEX IF NOT EXISTS idx_trash_deleted ON task_trash(deleted_at DESC);
         CREATE TABLE IF NOT EXISTS plan_periods (
             id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL DEFAULT '',
             title TEXT NOT NULL,
             start_date TEXT NOT NULL,
             end_date TEXT NOT NULL,
@@ -996,6 +1004,10 @@ fn init(conn: &Connection) -> SqlResult<()> {
     let scols: Vec<String> = conn.prepare("PRAGMA table_info(project_statuses)")?.query_map([], |r| r.get(1))?.collect::<Result<Vec<_>,_>>()?;
     if !scols.is_empty() && !scols.iter().any(|c| c=="description") { conn.execute("ALTER TABLE project_statuses ADD COLUMN description TEXT NOT NULL DEFAULT ''", [])?; }
     if !scols.is_empty() && !scols.iter().any(|c| c=="wip_limit") { conn.execute("ALTER TABLE project_statuses ADD COLUMN wip_limit INTEGER NOT NULL DEFAULT 0", [])?; }
+    let ppcols: Vec<String> = conn.prepare("PRAGMA table_info(plan_periods)")?.query_map([], |r| r.get(1))?.collect::<Result<Vec<_>,_>>()?;
+    if !ppcols.is_empty() && !ppcols.iter().any(|c| c=="project_id") {
+        conn.execute("ALTER TABLE plan_periods ADD COLUMN project_id TEXT NOT NULL DEFAULT ''", [])?;
+    }
     conn.execute("CREATE INDEX IF NOT EXISTS idx_project_paths_primary ON project_paths(project_id, is_primary)", [])?;
     ensure_default_project(conn)?;
     conn.execute("UPDATE project_paths SET is_primary=1 WHERE rowid IN (SELECT MIN(rowid) FROM project_paths GROUP BY project_id HAVING SUM(is_primary)=0)", [])?;
@@ -3007,12 +3019,13 @@ pub fn column_ticket(project_id: &str, status_key: &str, actor: &str) -> Result<
     Ok(task)
 }
 
-/// A period on the program calendar: from `start_date` to `end_date` (inclusive, YYYY-MM-DD) the
-/// person works on these Priority Board goals and these tickets, from any board.
+/// A period on the program calendar / project timeline: from `start_date` to `end_date` (inclusive, YYYY-MM-DD)
+/// the person works on these Priority Board goals and these tickets. `project_id` is empty for global periods.
 #[derive(Debug, Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct PlanPeriod {
     pub id: String,
+    pub project_id: String,
     pub title: String,
     pub start_date: String,
     pub end_date: String,
@@ -3032,6 +3045,8 @@ pub struct PeriodInput {
     pub end_date: String,
     pub color: Option<String>,
     pub note: Option<String>,
+    #[serde(default)]
+    pub project_id: Option<String>,
 }
 
 fn clean_period(input: &PeriodInput) -> Result<(String, String, String), String> {
@@ -3050,11 +3065,11 @@ fn clean_period(input: &PeriodInput) -> Result<(String, String, String), String>
 /// Every period, earliest first, with its goal and ticket links.
 pub fn list_periods() -> SqlResult<Vec<PlanPeriod>> {
     let conn = open()?;
-    let mut stmt = conn.prepare("SELECT id, title, start_date, end_date, color, note, created_at, updated_at FROM plan_periods ORDER BY start_date, end_date, created_at")?;
+    let mut stmt = conn.prepare("SELECT id, project_id, title, start_date, end_date, color, note, created_at, updated_at FROM plan_periods ORDER BY start_date, end_date, created_at")?;
     let rows = stmt.query_map([], |r| {
         Ok(PlanPeriod {
-            id: r.get(0)?, title: r.get(1)?, start_date: r.get(2)?, end_date: r.get(3)?, color: r.get(4)?, note: r.get(5)?,
-            goal_ids: vec![], task_ids: vec![], created_at: r.get(6)?, updated_at: r.get(7)?,
+            id: r.get(0)?, project_id: r.get(1)?, title: r.get(2)?, start_date: r.get(3)?, end_date: r.get(4)?, color: r.get(5)?, note: r.get(6)?,
+            goal_ids: vec![], task_ids: vec![], created_at: r.get(7)?, updated_at: r.get(8)?,
         })
     })?;
     let mut out: Vec<PlanPeriod> = rows.collect::<SqlResult<_>>()?;
@@ -3076,9 +3091,10 @@ pub fn create_period(input: &PeriodInput) -> Result<PlanPeriod, String> {
     let conn = open().map_err(|e| e.to_string())?;
     let id = format!("PER-{}", &uuid::Uuid::new_v4().simple().to_string()[..8].to_uppercase());
     let ts = now();
+    let project_id = input.project_id.as_deref().unwrap_or("").trim().to_string();
     conn.execute(
-        "INSERT INTO plan_periods(id, title, start_date, end_date, color, note, created_at, updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?7)",
-        params![id, title, start, end, input.color.clone().unwrap_or_else(|| "#2563EB".into()), input.note.clone().unwrap_or_default().trim(), ts],
+        "INSERT INTO plan_periods(id, project_id, title, start_date, end_date, color, note, created_at, updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?8)",
+        params![id, project_id, title, start, end, input.color.clone().unwrap_or_else(|| "#2563EB".into()), input.note.clone().unwrap_or_default().trim(), ts],
     )
     .map_err(|e| e.to_string())?;
     period_by_id(&id).map_err(|e| e.to_string())?.ok_or_else(|| "period vanished".into())
@@ -3087,10 +3103,11 @@ pub fn create_period(input: &PeriodInput) -> Result<PlanPeriod, String> {
 pub fn update_period(id: &str, input: &PeriodInput) -> Result<Option<PlanPeriod>, String> {
     let (title, start, end) = clean_period(input)?;
     let conn = open().map_err(|e| e.to_string())?;
+    let project_id = input.project_id.as_deref().map(str::trim);
     let n = conn
         .execute(
-            "UPDATE plan_periods SET title=?1, start_date=?2, end_date=?3, color=COALESCE(?4, color), note=COALESCE(?5, note), updated_at=?6 WHERE id=?7",
-            params![title, start, end, input.color, input.note.as_deref().map(str::trim), now(), id],
+            "UPDATE plan_periods SET title=?1, start_date=?2, end_date=?3, color=COALESCE(?4, color), note=COALESCE(?5, note), project_id=COALESCE(?6, project_id), updated_at=?7 WHERE id=?8",
+            params![title, start, end, input.color, input.note.as_deref().map(str::trim), project_id, now(), id],
         )
         .map_err(|e| e.to_string())?;
     if n == 0 {
@@ -4225,13 +4242,16 @@ mod tests {
     #[test]
     fn plan_periods_hold_goals_and_tickets_over_dates() {
         with_temp_db("periods", || {
-            let input = |t: &str, a: &str, b: &str| PeriodInput { title: t.into(), start_date: a.into(), end_date: b.into(), color: None, note: Some(" focus ".into()) };
+            let input = |t: &str, a: &str, b: &str| PeriodInput { title: t.into(), start_date: a.into(), end_date: b.into(), color: None, note: Some(" focus ".into()), project_id: None };
             assert!(create_period(&input("Bad", "2027-01-10", "2027-01-01")).unwrap_err().contains("before"));
             assert!(create_period(&input("Bad", "Jan", "2027-01-01")).unwrap_err().contains("date"));
             assert!(create_period(&input("  ", "2027-01-01", "2027-01-02")).is_err());
 
             let q1 = create_period(&input("Q1 launch", "2027-01-01", "2027-03-31")).expect("q1");
-            let sprint = create_period(&input("Sprint 1", "2027-01-04", "2027-01-15")).expect("sprint");
+            let scoped = create_period(&PeriodInput { title: "Phase 1".into(), start_date: "2027-01-04".into(), end_date: "2027-01-15".into(), color: None, note: Some(" focus ".into()), project_id: Some("PRJ-TEST".into()) }).expect("sprint");
+            assert_eq!(q1.project_id, "");
+            assert_eq!(scoped.project_id, "PRJ-TEST");
+            let sprint = scoped;
             assert_eq!((q1.note.as_str(), q1.color.as_str()), ("focus", "#2563EB"));
             let task = new_task("Ship login", "task", "ready", None);
             let goal = add_priority_goal("Launch", None).expect("goal");
