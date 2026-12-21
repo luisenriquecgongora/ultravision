@@ -3,11 +3,20 @@ import assert from "node:assert/strict";
 import { ALL_PROJECTS_TAB, parseWorkspaceView, periodsForProject } from "../src/calendarState.ts";
 import {
   barGeometry,
+  barPixelGeometry,
+  buildContinuousTimeline,
   buildTimelineWindow,
+  computeInitialSpan,
+  dateToX,
+  ensureDateInSpan,
+  expandTimelineSpan,
   formatSpanLabel,
   groupTimelinePeriods,
   shiftTimelineAnchor,
   todayMarkerPct,
+  visibleRangeLabel,
+  xToDate,
+  ZOOM_PX_PER_DAY,
 } from "../src/timelineState.ts";
 
 const per = (id: string, projectId: string, startDate: string, endDate: string, taskIds: string[] = []) => ({
@@ -90,4 +99,54 @@ test("groupTimelinePeriods splits by project in All mode and narrows to one in p
   const single = groupTimelinePeriods(periods, projects, [], "PRJ-A");
   assert.equal(single.length, 1);
   assert.deepEqual(single[0].periods.map(p => p.id), ["A1"]);
+});
+
+test("computeInitialSpan & buildContinuousTimeline span seamlessly across Dec 2026 -> Jan 2027", () => {
+  const periods = [
+    per("P-DEC", "", "2026-12-21", "2026-12-31"),
+    per("P-JAN", "", "2027-01-01", "2027-01-16"),
+  ];
+  const span = computeInitialSpan("2026-12-21", periods);
+  assert.ok(span.monthCount >= 31);
+  const tl = buildContinuousTimeline(span, "quarter");
+  assert.equal(tl.pxPerDay, ZOOM_PX_PER_DAY.quarter);
+  assert.ok(tl.totalWidthPx > 9000);
+
+  const decTick = tl.months.find(m => m.year === 2026 && m.month === 11);
+  const janTick = tl.months.find(m => m.year === 2027 && m.month === 0);
+  assert.ok(decTick && janTick);
+  assert.equal(janTick.isYearStart, true);
+  assert.equal(Math.round(decTick.leftPx + decTick.widthPx), Math.round(janTick.leftPx));
+
+  const decBar = barPixelGeometry("2026-12-21", "2026-12-31", tl.startDate, tl.pxPerDay);
+  const janBar = barPixelGeometry("2027-01-01", "2027-01-16", tl.startDate, tl.pxPerDay);
+  assert.equal(Math.round(decBar.leftPx + decBar.rawWidthPx), Math.round(janBar.leftPx));
+
+  // Single-day milestone respects minimum clickable width
+  const oneDay = barPixelGeometry("2026-12-31", "2026-12-31", tl.startDate, ZOOM_PX_PER_DAY.year, 32);
+  assert.equal(oneDay.widthPx, 32);
+});
+
+test("dateToX/xToDate round-trip, month zoom emits weekly ticks, and expandTimelineSpan preserves continuity", () => {
+  const span = { startYear: 2026, startMonth: 0, monthCount: 12 };
+  const monthTl = buildContinuousTimeline(span, "month");
+  assert.ok(monthTl.weeks.length >= 50);
+
+  const x = dateToX("2026-07-15", monthTl.startDate, monthTl.pxPerDay);
+  assert.equal(xToDate(x, monthTl.startDate, monthTl.pxPerDay), "2026-07-15");
+
+  const leftExp = expandTimelineSpan(span, "left", 12);
+  assert.equal(leftExp.span.startYear, 2025);
+  assert.equal(leftExp.span.monthCount, 24);
+  assert.equal(leftExp.addedDays, 365);
+
+  const rightExp = expandTimelineSpan(span, "right", 6);
+  assert.equal(rightExp.span.monthCount, 18);
+  assert.ok(rightExp.addedDays >= 180);
+
+  const ensured = ensureDateInSpan(span, "2028-03-10", 3);
+  assert.ok(ensured.monthCount > span.monthCount);
+
+  const lbl = visibleRangeLabel(dateToX("2026-12-05", monthTl.startDate, 10), 600, monthTl.startDate, 10);
+  assert.equal(lbl, "DEC 2026 – FEB 2027");
 });
