@@ -5,7 +5,10 @@ import { BoardStats, CopyMode, DetailTab, GitCommit, PlanComment, PRIORITIES, Pr
 import { PriorityBoardPanel } from "./PriorityBoardPanel";
 import { parseFocusCap, PRIORITY_DOCK_OPEN_KEY, PRIORITY_FOCUS_CAP_KEY, type FocusCap } from "./priorityBoard";
 import CalendarView from "./CalendarView";
-import { parseWorkspaceView, WORKSPACE_VIEW_KEY, type WorkspaceView } from "./calendarState";
+import TimelineView from "./TimelineView";
+import { ALL_PROJECTS_TAB, parseWorkspaceView, WORKSPACE_VIEW_KEY, type WorkspaceView } from "./calendarState";
+import { BrandLogo } from "./BrandLogo";
+import { WorkbenchTerminal } from "./WorkbenchTerminal";
 import { TicketTracePanel } from "./TicketTracePanel";
 import { TabStrip } from "./TabStrip";
 import { escLeavesFullView, tabRenameTarget } from "./tabStripState";
@@ -27,7 +30,7 @@ import { isEditingField, LIVE_REFRESH_MS, liveRefreshAction } from "./liveRefres
 import { BOARD_FEATURES, BOARD_PRESETS, BoardFeature, featureEnabled, findPreset, presetSummary, visibleDetailTabs } from "./boardPresets";
 import { visibleSubtasks } from "./cardClamp";
 import { closeAction } from "./closeTicket";
-import { APP_MODE_KEY, APP_MODES, AppMode, MODE_CHOICES, modeCopy, needsModeChoice, parseAppMode, showsDevChrome, suggestedMode, withAppMode } from "./appMode";
+import { APP_MODE_KEY, APP_MODES, AppMode, MODE_CHOICES, modeCopy, modeScopeLabel, needsModeChoice, parseAppMode, showsDevChrome, suggestedMode, withAppMode } from "./appMode";
 import { attentionSummary, filterByLiveState, HARNESS_LAUNCHERS, hiddenLiveIds, liveStatus, terminalsToStop, presetPrompt, PREVIEW_LINE_CHOICES, rememberHarness, sameTails, TerminalState, TerminalTail, withRunning } from "./terminalState";
 import { ScreensPanel } from "./ScreensPanel";
 // The drawing board pulls in Excalidraw (~1 MB); load it only when a Board tab opens.
@@ -75,7 +78,7 @@ import { formatPlanCommentsPrompt, formatTerminalReviewLine, openPlanComments } 
 import { RestoreTerminalsDialog } from "./RestoreTerminalsDialog";
 import { AiUsagePanel } from "./AiUsagePanel";
 import { parseUsageScope, SessionUsage, summarizeUsage, USAGE_SCOPE_KEY, UsageScope } from "./aiUsage";
-import { byIdMap, CARD_KINDS, CardKind, filterByKind, filterTopLevel, loadShowKinds, loadTopLevelOnly, parentLabel, saveShowKinds, saveTopLevelOnly, SHOW_ALL, ShowKinds, subtasksOf } from "./cardFilter";
+import { AGENT_FILTER_OPTIONS, AgentFilter, agentCounts, byIdMap, CARD_KINDS, CardKind, filterByAgent, filterByKind, filterTopLevel, loadShowKinds, loadTopLevelOnly, normalizeAgentKey, parentLabel, saveShowKinds, saveTopLevelOnly, SHOW_ALL, ShowKinds, subtasksOf } from "./cardFilter";
 import { applyCardMove, computeColumnOrder, dropSide } from "./cardOrder";
 import { cardChips, chipForTab, ensureBaseline, markSeen, readSeen } from "./ticketChips";
 import { buildLatestUpdates, COPY_MODE_INFO, copyModeTooltip, formatRelativeTime, formatTaskCopyText, isCommitLinkedToTask } from "./ticketUpdates";
@@ -279,8 +282,10 @@ export default function App() {
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
   };
-  // Boards (board + Priority Board) or the program calendar; the board stays mounted underneath so terminals keep running.
+  // Boards (board + Priority Board), Program Calendar, or Project Timeline; the board stays mounted underneath so terminals keep running.
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>(() => parseWorkspaceView(readLocal(WORKSPACE_VIEW_KEY)));
+  const [allProjectsMode, setAllProjectsMode] = useState(false);
+  const [agentFilter, setAgentFilter] = useState<AgentFilter>("all");
   useEffect(() => { writeLocal(WORKSPACE_VIEW_KEY, workspaceView); }, [workspaceView]);
   const refreshPriorityBoard = useCallback(async () => {
     try {
@@ -1266,9 +1271,14 @@ export default function App() {
     [scope, layout, tasks, statuses, approvals],
   );
   // What the board shows before the live chip filter; the header chips count these.
-  const boardTasks = useMemo(
+  const boardTasksBeforeAgent = useMemo(
     () => filterTopLevel(filterByKind(filterTasksByEpic(scopedTasks, projectTasks, epicFilter), projectTasks, showKinds), projectTasks, topLevelOnly),
     [scopedTasks, projectTasks, epicFilter, showKinds, topLevelOnly],
+  );
+  const boardAgentCounts = useMemo(() => agentCounts(boardTasksBeforeAgent), [boardTasksBeforeAgent]);
+  const boardTasks = useMemo(
+    () => filterByAgent(boardTasksBeforeAgent, agentFilter),
+    [boardTasksBeforeAgent, agentFilter],
   );
   const stuckOf = useCallback(
     (t: Task) => isStuck(t, statuses, nowTick, !!terminalTails[t.id]),
@@ -1417,8 +1427,21 @@ export default function App() {
           }
         }}
       >
+        <div
+          className={`project-tab project-tab-all ${allProjectsMode ? "active" : ""}`}
+          onClick={() => {
+            setAllProjectsMode(true);
+            void refreshPriorityBoard();
+            if (workspaceView === "boards") setWorkspaceView("timeline");
+          }}
+          title="All projects — global vision for Calendar and Project Timeline across every board"
+        >
+          <span className="tab-icon">🌐</span>
+          <span className="tab-title">All</span>
+          <span className="tab-badge">{globalTasks.length || stats.total}</span>
+        </div>
         {navProjects.map(pj => {
-          const isPjActive = activeProject?.id === pj.id;
+          const isPjActive = !allProjectsMode && activeProject?.id === pj.id;
           const isDraggingThis = dragTabId === pj.id;
           const isOverThis = dragOverTab?.id === pj.id;
           const overSide = isOverThis ? dragOverTab.side : null;
@@ -1473,7 +1496,7 @@ export default function App() {
                   await handleTabReorder(fromId, pj.id, side);
                 }
               }}
-              onClick={() => { if (renamingTabId !== pj.id) switchProject(pj.id); }}
+              onClick={() => { if (renamingTabId !== pj.id) { setAllProjectsMode(false); switchProject(pj.id); } }}
               onDoubleClick={() => { tabRenameCancelled.current = false; setRenamingTabId(pj.id); setTabNameDraft(pj.name); }}
               onContextMenu={e => { e.preventDefault(); setTabContextMenu({ x:e.clientX, y:e.clientY, projectId:pj.id }); }}
               title={`${pj.name}\nPrefix: ${pj.ticketPrefix || "JEF"}-*\nPrimary: ${pj.primaryPath || "(none)"}\nDrag left or right to reorder • Double-click to rename • Right-click for options`}
@@ -1580,7 +1603,7 @@ export default function App() {
       </div>
 
       <div className="topbar" onClick={e => e.stopPropagation()}>
-        <div className="brand"><span className="brand-mark" /> Jefecito <small>{modeCopy(appMode).subtitle}</small></div>
+        <div className="brand"><BrandLogo size={20} /> UltraVision <small>{modeCopy(appMode).subtitle}</small></div>
         <div className="seg-toggle app-mode-toggle" role="group" aria-label="App mode">
           {APP_MODES.map(m => (
             <button key={m.key} type="button" className={appMode === m.key ? "active" : ""} title={m.hint} onClick={() => setAppMode(m.key)}>{m.label}</button>
@@ -1592,6 +1615,20 @@ export default function App() {
           <option value="all">All repos</option>
           {repos.map(r => <option key={r} value={r}>{relRepo(r)}</option>)}
         </select>
+        )}
+        {feat("terminal") && (
+          <select
+            value={agentFilter}
+            aria-label="Filter by recommended agent"
+            title="Filter tickets by recommended agent (e.g. local tickets for Emiliano)"
+            onChange={e => setAgentFilter(e.target.value as AgentFilter)}
+          >
+            {AGENT_FILTER_OPTIONS.map(opt => (
+              <option key={opt.key} value={opt.key}>
+                {opt.label}{opt.key !== "all" && boardAgentCounts[opt.key] ? ` (${boardAgentCounts[opt.key]})` : ""}
+              </option>
+            ))}
+          </select>
         )}
         {(epicSummaries.length > 0 || epicFilter !== "all") && (
           <select value={epicFilter} onChange={e => setEpicFilter(e.target.value)} title="Filter by epic">
@@ -1609,8 +1646,9 @@ export default function App() {
         <button className="ghost" onClick={() => openBulkAdd()} title="Mass add or import tickets from list, Markdown, CSV, or JSON">+ Bulk</button>
         <button className="primary" onClick={() => setShowNewTask(true)}>+ Task</button>
         <div className="seg-toggle workspace-toggle" role="group" aria-label="Workspace view">
-          <button type="button" className={workspaceView === "boards" ? "active" : ""} title="Boards and the Priority Board's goals" onClick={() => setWorkspaceView("boards")}>▦ Boards</button>
+          <button type="button" className={workspaceView === "boards" ? "active" : ""} title="Boards and the Priority Board's goals" onClick={() => { setWorkspaceView("boards"); setAllProjectsMode(false); }}>▦ Boards</button>
           <button type="button" className={workspaceView === "calendar" ? "active" : ""} title="Program calendar: periods with their goals and tickets" onClick={() => { setWorkspaceView("calendar"); refreshPriorityBoard(); }}>📅 Calendar</button>
+          <button type="button" className={workspaceView === "timeline" ? "active" : ""} title="Project timeline: Gantt phases per project or globally under All" onClick={() => { setWorkspaceView("timeline"); refreshPriorityBoard(); }}>▬ Timeline</button>
         </div>
       </div>
 
@@ -1681,13 +1719,24 @@ export default function App() {
         />
       )}
 
-      <div className={`workspace-frame ${workspaceView === "calendar" ? "show-calendar" : ""}`}>
+      <div className={`workspace-frame ${workspaceView !== "boards" ? "show-calendar" : ""}`}>
       {workspaceView === "calendar" && (
         <CalendarView
           goals={priorityBoard.goals}
           tasks={globalTasks.length > 0 ? globalTasks : projectTasks}
-          projects={projects}
-          onOpenTask={taskId => { setWorkspaceView("boards"); openAnyTask(taskId); }}
+          projects={navProjects}
+          selectedProjectId={allProjectsMode ? ALL_PROJECTS_TAB : (activeProject?.id || ALL_PROJECTS_TAB)}
+          onOpenTask={taskId => { setWorkspaceView("boards"); setAllProjectsMode(false); openAnyTask(taskId); }}
+        />
+      )}
+      {workspaceView === "timeline" && (
+        <TimelineView
+          goals={priorityBoard.goals}
+          tasks={globalTasks.length > 0 ? globalTasks : projectTasks}
+          projects={navProjects}
+          selectedProjectId={allProjectsMode ? ALL_PROJECTS_TAB : (activeProject?.id || ALL_PROJECTS_TAB)}
+          onSelectProject={pid => { setAllProjectsMode(false); void switchProject(pid); }}
+          onOpenTask={taskId => { setWorkspaceView("boards"); setAllProjectsMode(false); openAnyTask(taskId); }}
         />
       )}
       <div ref={layoutRef} className={`layout ${selected || (columnPanelKey && scope === "tasks") ? "" : "no-detail"} ${resizingPanel || resizingRail || resizingDock ? "resizing" : ""} ${resizingPanel && panelStacked ? "resizing-rows" : ""}`} style={{ ["--detail-w" as any]: `${panelWidth}px`, ["--rail-w" as any]: `${railWidth}px`, ...(panelHeight === null ? {} : { ["--detail-h" as any]: `${panelHeight}px` }) }}>
@@ -1719,7 +1768,7 @@ export default function App() {
                 setScope(k);
               }}
             >
-              <span>{label}</span>
+              <span>{modeScopeLabel(appMode, k, label)}</span>
               {count !== null && (
                 <span className={`nav-count ${k === "inbox" && railCounts.inboxGates > 0 ? "alert" : ""}`}>
                   {k === "inbox" && railCounts.inboxGates > 0 ? `⏳ ${count}` : count}
@@ -1758,7 +1807,7 @@ export default function App() {
         <main className="main">
           <div className="main-head">
             <div className="main-head-left">
-              <strong style={{fontSize:14}}>{({inbox:"Inbox",now:"Now",epics:"Epics",tasks:"Tasks",delivery:"Delivery",hq:"HQ 3D",archive:"Archive"} as Record<NavScope, string>)[scope]}</strong>
+              <strong style={{fontSize:14}}>{modeScopeLabel(appMode, scope, ({inbox:"Inbox",now:"Now",epics:"Epics",tasks:"Tasks",delivery:"Delivery",hq:"HQ 3D",archive:"Archive"} as Record<NavScope, string>)[scope])}</strong>
               {scope === "inbox" && <span className="pill">{inboxItems.length} needing attention</span>}
               {scope === "epics" && <span className="pill">{railCounts.epics} active</span>}
               {(scope === "now" || scope === "tasks" || scope === "archive") && <span className="pill">{visible.length} tasks</span>}
@@ -1832,6 +1881,27 @@ export default function App() {
                   </span>
                 );
               })()}
+              {feat("terminal") && (boardAgentCounts.emiliano > 0 || agentFilter !== "all") && (
+                <button
+                  type="button"
+                  className={`live-badge agent-emiliano ${agentFilter === "emiliano" ? "active" : ""}`}
+                  aria-pressed={agentFilter === "emiliano"}
+                  onClick={() => setAgentFilter(f => (f === "emiliano" ? "all" : "emiliano"))}
+                  title="Filter to tickets recommended for local execution with Emiliano"
+                >
+                  🦙 Emiliano ({boardAgentCounts.emiliano || 0}){agentFilter === "emiliano" ? " ×" : ""}
+                </button>
+              )}
+              {agentFilter !== "all" && agentFilter !== "emiliano" && (
+                <button
+                  type="button"
+                  className="live-badge agent-emiliano active"
+                  onClick={() => setAgentFilter("all")}
+                  title="Clear recommended agent filter"
+                >
+                  {AGENT_FILTER_OPTIONS.find(o => o.key === agentFilter)?.label || agentFilter} ×
+                </button>
+              )}
               {epicFilter !== "all" && (
                 <span className="pill" style={{ borderColor: "#D6BCFA", color: "#6B46C1", display: "inline-flex", alignItems: "center", gap: 4 }}>
                   {epicFilter === "__standalone__" ? "Standalone" : `Epic: ${activeEpic?.id || epicFilter}`}
@@ -2241,7 +2311,17 @@ export default function App() {
                           <td><span className="status-dot" style={{background:smap[t.status]?.color||"#999"}} />{smap[t.status]?.label||t.status}</td>
                           <td><PriorityBadge priority={t.priority} quiet /></td>
                           <td className="mono" title={t.repoPath}>{relRepo(t.repoPath)}</td>
-                          <td className="mono">{t.sourceHarness || "-"}</td>
+                          <td className="mono">
+                            {t.preferredHarness ? (
+                              <span className={`badge ${normalizeAgentKey(t.preferredHarness) === "emiliano" ? "badge-emiliano" : ""}`} title="Recommended agent">
+                                {normalizeAgentKey(t.preferredHarness) === "emiliano"
+                                  ? `🦙 Emiliano${t.preferredModel ? ` (${t.preferredModel})` : ""}`
+                                  : `⚡ ${HARNESS_LAUNCHERS.find(h => h.key === normalizeAgentKey(t.preferredHarness))?.label || t.preferredHarness}`}
+                              </span>
+                            ) : (
+                              <span className="muted">{t.sourceHarness || "-"}</span>
+                            )}
+                          </td>
                           <td className="mono muted">{fmtDate(t.updatedAt)}</td>
                           {scope==="archive" && (
                             <td className="archive-board-cell">
@@ -3368,6 +3448,14 @@ export default function App() {
       )}
       </div>
 
+      {devChrome && (
+        <WorkbenchTerminal
+          activeProjectId={allProjectsMode ? null : (activeProject?.id || null)}
+          activeProjectName={allProjectsMode ? "All" : (activeProject?.name || "")}
+          projectPaths={activeProject ? [activeProject.primaryPath, ...(activeProject.paths || [])].filter(Boolean) : []}
+        />
+      )}
+
       {planFull && selected && plan && planHtml && (
         <PlanFullscreenModal
           taskId={selected.id}
@@ -4102,10 +4190,10 @@ export default function App() {
 
       {askAppMode && (
         <div className="palette-overlay" style={{zIndex:70}}>
-          <div className="modal mode-choice" role="dialog" aria-label="How will you use Jefecito?">
+          <div className="modal mode-choice" role="dialog" aria-label="How will you use UltraVision?">
             <div className="mode-choice-head">
-              <strong>How will you use Jefecito?</strong>
-              <span className="muted">Pick one to start. You can switch any time with the Light / Advanced toggle in the top bar.</span>
+              <strong style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><BrandLogo size={22} /> How will you use UltraVision?</strong>
+              <span className="muted">Pick one to start. You can switch any time with the Light / Business / Advanced toggle in the top bar.</span>
             </div>
             <div className="mode-choice-cards">
               {MODE_CHOICES.map(c => (
