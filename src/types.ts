@@ -433,9 +433,10 @@ export interface PriorityItem {
   updatedAt: string;
 }
 
-/** A period on the program calendar (db::PlanPeriod): these goals and tickets, from start to end (inclusive). */
+/** A period on the program calendar / project timeline (db::PlanPeriod). `projectId` is "" for global periods. */
 export interface PlanPeriod {
   id: string;
+  projectId: string;
   title: string;
   startDate: string;
   endDate: string;
@@ -453,6 +454,18 @@ export interface PeriodInput {
   endDate: string;
   color?: string | null;
   note?: string | null;
+  projectId?: string | null;
+}
+
+export interface ShellProfile {
+  key: string;
+  label: string;
+  argv: string[];
+}
+
+export interface WorkbenchSessionInfo {
+  id: string;
+  cwd: string;
 }
 
 export interface PriorityBoardData {

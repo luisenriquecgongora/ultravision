@@ -95,6 +95,22 @@ export const api = {
   ticketTrace: (taskId: string) => invoke<import("./types").TicketTrace>("ticket_trace", { taskId }),
   logFromUi: (level: string, message: string, context?: string) => invoke<void>("log_from_ui", { level, message, context }),
   openLogsFolder: () => invoke<void>("open_logs_folder"),
+  workbenchTerminalOpen: (
+    sessionId: string,
+    cols: number,
+    rows: number,
+    opts?: { cwd?: string | null; projectId?: string | null; shellProfile?: string | null },
+  ) =>
+    invoke<import("./types").TerminalSnapshot>("workbench_terminal_open", {
+      sessionId,
+      cwd: opts?.cwd ?? null,
+      projectId: opts?.projectId ?? null,
+      shellProfile: opts?.shellProfile ?? null,
+      cols,
+      rows,
+    }),
+  workbenchTerminalList: () => invoke<import("./types").WorkbenchSessionInfo[]>("workbench_terminal_list"),
+  listShellProfiles: () => invoke<import("./types").ShellProfile[]>("list_shell_profiles"),
   terminalOpen: (taskId: string, cols: number, rows: number) => invoke<import("./types").TerminalSnapshot>("terminal_open", { taskId, cols, rows }),
   terminalWrite: (taskId: string, data: string) => invoke<void>("terminal_write", { taskId, data }),
   terminalResize: (taskId: string, cols: number, rows: number) => invoke<void>("terminal_resize", { taskId, cols, rows }),
