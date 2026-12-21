@@ -429,6 +429,44 @@ fn open_logs_folder() -> Result<(), ApiError> {
 }
 
 #[tauri::command]
+async fn workbench_terminal_open(
+    session_id: String,
+    cwd: Option<String>,
+    project_id: Option<String>,
+    shell_profile: Option<String>,
+    cols: u16,
+    rows: u16,
+) -> Result<terminal::Snapshot, ApiError> {
+    run_blocking(move || {
+        let sid = terminal::sanitize_workbench_id(&session_id).map_err(ApiError::from)?;
+        let project_paths = project_id
+            .as_deref()
+            .and_then(|pid| {
+                db::list_projects().ok().and_then(|ps| {
+                    ps.into_iter()
+                        .find(|p| p.id == pid)
+                        .map(|p| std::iter::once(p.primary_path).chain(p.paths).collect::<Vec<_>>())
+                })
+            })
+            .unwrap_or_default();
+        let resolved_cwd = terminal::resolve_cwd(cwd.as_deref().unwrap_or(""), &project_paths, dirs::home_dir());
+        let env = terminal::workbench_env(project_id.as_deref(), &resolved_cwd.to_string_lossy());
+        let argv = terminal::resolve_shell_profile(shell_profile.as_deref());
+        terminal::open_with_shell(&sid, resolved_cwd, env, argv, cols, rows).map_err(Into::into)
+    }).await
+}
+
+#[tauri::command]
+fn workbench_terminal_list() -> Vec<terminal::WorkbenchSessionInfo> {
+    terminal::running_workbench()
+}
+
+#[tauri::command]
+fn list_shell_profiles() -> Vec<terminal::ShellProfile> {
+    terminal::list_shell_profiles()
+}
+
+#[tauri::command]
 async fn terminal_open(task_id: String, cols: u16, rows: u16) -> Result<terminal::Snapshot, ApiError> {
     run_blocking(move || {
         let task = db::get_task(&task_id)?.ok_or_else(|| ApiError { message: format!("task {task_id} not found") })?;
@@ -943,6 +981,9 @@ fn main() {
             reorder_projects,
             log_from_ui,
             open_logs_folder,
+            workbench_terminal_open,
+            workbench_terminal_list,
+            list_shell_profiles,
             terminal_open,
             terminal_write,
             terminal_resize,
@@ -993,7 +1034,7 @@ fn main() {
             delete_task_screen
         ])
         .build(tauri::generate_context!())
-        .expect("error while building Jefecito app")
+        .expect("error while building UltraVision app")
         .run(|_app_handle, event| {
             match event {
                 tauri::RunEvent::ExitRequested { code, .. } => {

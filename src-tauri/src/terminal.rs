@@ -255,9 +255,119 @@ pub fn pick_shell(override_shell: Option<String>, windows: bool, has_pwsh: bool,
     vec![unix_shell.filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "/bin/bash".into())]
 }
 
+/// Prefix for bottom Workbench terminal sessions (kept apart from ticket terminals).
+pub const WORKBENCH_PREFIX: &str = "wb-";
+
+pub fn is_workbench_id(id: &str) -> bool {
+    id.starts_with(WORKBENCH_PREFIX)
+}
+
+pub fn sanitize_workbench_id(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if !is_workbench_id(trimmed) {
+        return Err(format!("workbench session id must start with '{WORKBENCH_PREFIX}'"));
+    }
+    if trimmed.len() <= WORKBENCH_PREFIX.len() || trimmed.len() > 64 {
+        return Err("invalid workbench session id length".into());
+    }
+    if !trimmed.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        return Err("workbench session id contains disallowed characters".into());
+    }
+    Ok(trimmed.to_string())
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ShellProfile {
+    pub key: String,
+    pub label: String,
+    pub argv: Vec<String>,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkbenchSessionInfo {
+    pub id: String,
+    pub cwd: String,
+}
+
+/// Shell profiles available in the bottom Workbench terminal (like VS Code's terminal profile picker).
+pub fn list_shell_profiles() -> Vec<ShellProfile> {
+    let mut out = Vec::new();
+    #[cfg(windows)]
+    {
+        if on_path("pwsh.exe") {
+            out.push(ShellProfile {
+                key: "pwsh".into(),
+                label: "PowerShell 7".into(),
+                argv: vec!["pwsh.exe".into(), "-NoLogo".into()],
+            });
+        }
+        out.push(ShellProfile {
+            key: "powershell".into(),
+            label: "Windows PowerShell".into(),
+            argv: vec!["powershell.exe".into(), "-NoLogo".into()],
+        });
+        out.push(ShellProfile {
+            key: "cmd".into(),
+            label: "Command Prompt".into(),
+            argv: vec!["cmd.exe".into()],
+        });
+        let git_bash_candidates = [
+            r"C:\Program Files\Git\bin\bash.exe",
+            r"C:\Program Files (x86)\Git\bin\bash.exe",
+        ];
+        if let Some(gb) = git_bash_candidates.iter().find(|p| Path::new(p).is_file()) {
+            out.push(ShellProfile {
+                key: "git-bash".into(),
+                label: "Git Bash".into(),
+                argv: vec![(*gb).into(), "-l".into()],
+            });
+        } else if on_path("bash.exe") {
+            out.push(ShellProfile {
+                key: "bash".into(),
+                label: "Bash".into(),
+                argv: vec!["bash.exe".into()],
+            });
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        if let Ok(sh) = std::env::var("SHELL") {
+            if !sh.trim().is_empty() {
+                let name = Path::new(&sh).file_name().and_then(|n| n.to_str()).unwrap_or("shell");
+                out.push(ShellProfile {
+                    key: "default".into(),
+                    label: format!("Default ({name})"),
+                    argv: vec![sh],
+                });
+            }
+        }
+        for (key, label, path) in [("bash", "Bash", "/bin/bash"), ("zsh", "Zsh", "/bin/zsh"), ("sh", "POSIX sh", "/bin/sh")] {
+            if Path::new(path).is_file() && !out.iter().any(|p| p.argv.first().map(String::as_str) == Some(path)) {
+                out.push(ShellProfile { key: key.into(), label: label.into(), argv: vec![path.into()] });
+            }
+        }
+    }
+    if out.is_empty() {
+        let def = default_shell();
+        out.push(ShellProfile { key: "default".into(), label: "Default Shell".into(), argv: def });
+    }
+    out
+}
+
+pub fn resolve_shell_profile(profile_key: Option<&str>) -> Vec<String> {
+    if let Some(key) = profile_key.map(str::trim).filter(|k| !k.is_empty() && *k != "default") {
+        if let Some(found) = list_shell_profiles().into_iter().find(|p| p.key == key) {
+            return found.argv;
+        }
+    }
+    default_shell()
+}
+
 const CLI_PY: &str = include_str!("../../cli/jefecito.py");
 
-/// Writes the bundled `jefecito` Python CLI and platform shim into `dir` if missing or outdated.
+/// Writes the bundled `jefecito` / `ultravision` Python CLI and platform shims into `dir` if missing or outdated.
 pub fn ensure_cli_bin_in(dir: &Path) -> std::io::Result<PathBuf> {
     std::fs::create_dir_all(dir)?;
     let py = dir.join("jefecito.py");
@@ -266,21 +376,25 @@ pub fn ensure_cli_bin_in(dir: &Path) -> std::io::Result<PathBuf> {
     }
     #[cfg(windows)]
     {
-        let shim = dir.join("jefecito.cmd");
         let body = "@echo off\r\npython \"%~dp0jefecito.py\" %*\r\n";
-        if std::fs::read_to_string(&shim).ok().as_deref() != Some(body) {
-            std::fs::write(&shim, body)?;
+        for name in ["jefecito.cmd", "ultravision.cmd"] {
+            let shim = dir.join(name);
+            if std::fs::read_to_string(&shim).ok().as_deref() != Some(body) {
+                std::fs::write(&shim, body)?;
+            }
         }
     }
     #[cfg(not(windows))]
     {
         use std::os::unix::fs::PermissionsExt;
-        let shim = dir.join("jefecito");
         let body = "#!/usr/bin/env sh\nexec python3 \"$(dirname \"$0\")/jefecito.py\" \"$@\"\n";
-        if std::fs::read_to_string(&shim).ok().as_deref() != Some(body) {
-            std::fs::write(&shim, body)?;
+        for name in ["jefecito", "ultravision"] {
+            let shim = dir.join(name);
+            if std::fs::read_to_string(&shim).ok().as_deref() != Some(body) {
+                std::fs::write(&shim, body)?;
+            }
+            let _ = std::fs::set_permissions(&shim, std::fs::Permissions::from_mode(0o755));
         }
-        let _ = std::fs::set_permissions(&shim, std::fs::Permissions::from_mode(0o755));
     }
     Ok(dir.to_path_buf())
 }
@@ -317,6 +431,28 @@ pub fn prepend_path(dir: &Path, existing: Option<&std::ffi::OsStr>) -> String {
                 None => dir.display().to_string(),
             }
         })
+}
+
+/// Environment for a bottom Workbench terminal: puts `ultravision` / `jefecito` on PATH.
+pub fn workbench_env(project_id: Option<&str>, cwd: &str) -> Vec<(String, String)> {
+    let mut env = vec![
+        ("TERM".into(), "xterm-256color".into()),
+        ("COLORTERM".into(), "truecolor".into()),
+        ("ULTRAVISION_WORKBENCH".into(), "1".into()),
+        ("JEFECITO_REPO".into(), cwd.into()),
+    ];
+    if let Some(pid) = project_id.map(str::trim).filter(|s| !s.is_empty()) {
+        env.push(("JEFECITO_PROJECT_ID".into(), pid.into()));
+        env.push(("ULTRAVISION_PROJECT_ID".into(), pid.into()));
+    }
+    if let Some(bin_dir) = ensure_cli_bin() {
+        let (path_key, existing) = std::env::vars_os()
+            .find(|(k, _)| k.eq_ignore_ascii_case("PATH"))
+            .map(|(k, v)| (k.to_string_lossy().into_owned(), Some(v)))
+            .unwrap_or_else(|| ("PATH".into(), None));
+        env.push((path_key, prepend_path(&bin_dir, existing.as_deref())));
+    }
+    env
 }
 
 /// Environment that tells a harness which ticket this terminal belongs to, and puts `jefecito` on PATH.
@@ -466,9 +602,9 @@ fn at_startup() -> &'static OnceLock<Vec<String>> {
     &AT_STARTUP
 }
 
-/// Shells that outlived the previous Jefecito, or None while still finding out.
+/// Ticket shells that outlived the previous launch, or None while still finding out (excludes Workbench shells).
 pub fn running_at_startup() -> Option<Vec<String>> {
-    at_startup().get().cloned()
+    at_startup().get().map(|ids| ids.iter().filter(|id| !is_workbench_id(id)).cloned().collect())
 }
 
 /// Follows the terminal daemon's events for as long as the app runs: keeps the
@@ -598,7 +734,11 @@ pub fn catch_up(data: &str, end: u64, known: u64) -> Option<(u64, String)> {
 
 /// Attaches to the ticket's running shell, or has the terminal daemon start one in `cwd`.
 pub fn open(task_id: &str, cwd: PathBuf, env: Vec<(String, String)>, cols: u16, rows: u16) -> Result<Snapshot, String> {
-    let argv = default_shell();
+    open_with_shell(task_id, cwd, env, default_shell(), cols, rows)
+}
+
+/// Attaches to or starts a shell with an explicit shell argv (used by both ticket and Workbench terminals).
+pub fn open_with_shell(task_id: &str, cwd: PathBuf, env: Vec<(String, String)>, argv: Vec<String>, cols: u16, rows: u16) -> Result<Snapshot, String> {
     let reply = call(json!({"op": "open", "taskId": task_id, "cwd": cwd.to_string_lossy(), "argv": argv, "env": env, "cols": cols, "rows": rows}))?;
     let snap: Snapshot = serde_json::from_value(reply).map_err(|e| format!("bad reply from the terminal daemon: {e}"))?;
     if let Ok(mut map) = mirrors().lock() {
@@ -960,6 +1100,7 @@ fn tails_locked(n: usize, newly_seen: &mut Vec<(String, &'static str, String)>, 
     let Ok(mut map) = mirrors().lock() else { return HashMap::new() };
     let procs = if map.is_empty() { vec![] } else { process_table() };
     map.iter_mut()
+        .filter(|(id, _)| !is_workbench_id(id))
         .map(|(id, s)| {
             let sb = &s.scrollback;
             let quiet_secs = sb.last_output.map(|t| t.elapsed().as_secs()).unwrap_or(u64::MAX / 2);
@@ -1205,9 +1346,21 @@ pub fn explain_selection(
     })
 }
 
-/// Ids of tickets that have a running shell.
+/// Ids of tickets that have a running shell (excludes Workbench shells).
 pub fn running() -> Vec<String> {
-    mirrors().lock().map(|m| m.keys().cloned().collect()).unwrap_or_default()
+    mirrors().lock().map(|m| m.keys().filter(|k| !is_workbench_id(k)).cloned().collect()).unwrap_or_default()
+}
+
+/// Currently running bottom Workbench terminal sessions in the daemon.
+pub fn running_workbench() -> Vec<WorkbenchSessionInfo> {
+    let Ok(map) = mirrors().lock() else { return vec![] };
+    let mut out: Vec<WorkbenchSessionInfo> = map
+        .iter()
+        .filter(|(id, _)| is_workbench_id(id))
+        .map(|(id, m)| WorkbenchSessionInfo { id: id.clone(), cwd: m.cwd.clone() })
+        .collect();
+    out.sort_by(|a, b| a.id.cmp(&b.id));
+    out
 }
 
 #[cfg(test)]
@@ -1454,6 +1607,36 @@ mod tests {
         let env = ticket_env("JEF-1", "P", "feat/x", "/repo");
         assert!(env.contains(&("JEFECITO_TASK_ID".into(), "JEF-1".into())));
         assert!(env.contains(&("JEFECITO_BRANCH".into(), "feat/x".into())));
+    }
+
+    #[test]
+    fn workbench_ids_profiles_and_ultravision_cli_shim() {
+        assert!(is_workbench_id("wb-1-abc"));
+        assert!(!is_workbench_id("JEF-12345678"));
+        assert_eq!(sanitize_workbench_id("wb-1_main").unwrap(), "wb-1_main");
+        assert!(sanitize_workbench_id("JEF-123").is_err());
+        assert!(sanitize_workbench_id("wb-").is_err());
+        assert!(sanitize_workbench_id("wb-bad/id").is_err());
+
+        let profiles = list_shell_profiles();
+        assert!(!profiles.is_empty(), "at least one shell profile is always offered");
+
+        let env = workbench_env(Some("PRJ-1"), "/repo");
+        assert!(env.contains(&("ULTRAVISION_WORKBENCH".into(), "1".into())));
+        assert!(env.contains(&("ULTRAVISION_PROJECT_ID".into(), "PRJ-1".into())));
+
+        let dir = std::env::temp_dir().join(format!("uv-cli-bin-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        ensure_cli_bin_in(&dir).unwrap();
+        assert!(dir.join("jefecito.py").is_file());
+        if cfg!(windows) {
+            assert!(dir.join("jefecito.cmd").is_file());
+            assert!(dir.join("ultravision.cmd").is_file());
+        } else {
+            assert!(dir.join("jefecito").is_file());
+            assert!(dir.join("ultravision").is_file());
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
     #[test]
     fn a_real_shell_sees_the_ticket_env_and_cwd() {
