@@ -2,7 +2,7 @@ name: Build & Publish Release (GitHub + Cloudflare R2)
 
 # Every release ships both installers: Windows (NSIS .exe) and macOS (Apple Silicon .dmg).
 # They are attached to the GitHub Release and, when the R2 secrets are set, uploaded to
-# Cloudflare R2 (jefecito/vX.Y.Z/ and jefecito/latest/, which the Luis Enrique Builds site links to).
+# Cloudflare R2 (ultravision/vX.Y.Z/ and ultravision/latest/, which the Luis Enrique Builds site links to).
 on:
   push:
     tags:
@@ -85,14 +85,14 @@ jobs:
           mkdir -p dist
           files=( ${{ matrix.built }} )
           if [ "${#files[@]}" -ne 1 ] || [ ! -f "${files[0]}" ]; then echo "::error::Expected one installer, found: ${files[*]}"; exit 1; fi
-          cp "${files[0]}" "dist/Jefecito-v${VERSION}-${{ matrix.suffix }}"
+          cp "${files[0]}" "dist/UltraVision-v${VERSION}-${{ matrix.suffix }}"
           ls -l dist
 
       - name: Keep the installer for the publish job
         uses: actions/upload-artifact@v7
         with:
           name: installer-${{ matrix.platform }}
-          path: dist/Jefecito-v*
+          path: dist/UltraVision-v*
           if-no-files-found: error
           retention-days: 7
 
@@ -147,8 +147,8 @@ jobs:
           tag_name: v${{ env.VERSION }}
           target_commitish: ${{ github.sha }}
           files: |
-            dist/Jefecito-v${{ env.VERSION }}-windows-x64-setup.exe
-            dist/Jefecito-v${{ env.VERSION }}-macos-arm64.dmg
+            dist/UltraVision-v${{ env.VERSION }}-windows-x64-setup.exe
+            dist/UltraVision-v${{ env.VERSION }}-macos-arm64.dmg
             dist/version.json
           fail_on_unmatched_files: false
           generate_release_notes: true

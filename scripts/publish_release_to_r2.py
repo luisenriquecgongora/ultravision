@@ -31,10 +31,10 @@ logger = logging.getLogger("r2.publisher")
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 DIST_DIR = ROOT_DIR / "dist"
-PRODUCT = "Jefecito"
+PRODUCT = "UltraVision"
 DEFAULT_PUBLIC_DOMAIN = "https://pub-fb9de4da4f48439ebb34b3795d05ab11.r2.dev"
 KEEP = 3  # releases kept in the bucket (inside the R2 free tier); GitHub keeps them all
-REPO = "https://github.com/luisenriquecgongora/jefecito"
+REPO = "https://github.com/luisenriquecgongora/ultravision"
 # platform -> (file suffix, version.json key, content type)
 PLATFORMS = {
     "windows-x64": ("-windows-x64-setup.exe", "windows_x64", "application/octet-stream"),
@@ -91,7 +91,7 @@ def upload_with_retry(s3, src: Path, bucket: str, key: str, content_type: str, c
             time.sleep(2)
 
 
-def publish_release(version: str, prefix: str = "jefecito", max_keep: int = KEEP) -> None:
+def publish_release(version: str, prefix: str = "ultravision", max_keep: int = KEEP) -> None:
     validate_max_keep(max_keep)
     bucket = os.environ.get("R2_BUCKET_NAME", "luisenrique-releases")
     public = os.environ.get("R2_CUSTOM_DOMAIN", DEFAULT_PUBLIC_DOMAIN).rstrip("/")
@@ -124,9 +124,9 @@ def publish_release(version: str, prefix: str = "jefecito", max_keep: int = KEEP
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Publish a Jefecito release to Cloudflare R2")
+    parser = argparse.ArgumentParser(description="Publish an UltraVision release to Cloudflare R2")
     parser.add_argument("--version", required=True, help="Release version (e.g. 0.1.0)")
-    parser.add_argument("--prefix", default="jefecito", help="Bucket folder for Jefecito releases")
+    parser.add_argument("--prefix", default="ultravision", help="Bucket folder for UltraVision releases")
     parser.add_argument("--max-keep", type=int, default=KEEP, help=f"Releases to keep, 1-{MAX_RELEASES}")
     args = parser.parse_args()
     publish_release(version=args.version.lstrip("v"), prefix=args.prefix, max_keep=args.max_keep)

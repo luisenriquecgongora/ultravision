@@ -9,7 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from publish_release_to_r2 import build_manifest, find_installers  # noqa: E402
 
-FILES = ["Jefecito-v0.2.0-windows-x64-setup.exe", "Jefecito-v0.2.0-macos-arm64.dmg"]
+FILES = ["UltraVision-v0.2.0-windows-x64-setup.exe", "UltraVision-v0.2.0-macos-arm64.dmg"]
 
 
 class TestPublish(unittest.TestCase):
@@ -25,11 +25,11 @@ class TestPublish(unittest.TestCase):
             (self.dist / name).write_bytes(name.encode())
 
     def test_finds_one_installer_per_platform(self):
-        self.make(FILES + ["Jefecito-v0.1.0-macos-arm64.dmg"])
+        self.make(FILES + ["UltraVision-v0.1.0-macos-arm64.dmg"])
         found = find_installers(self.dist, "0.2.0")
         self.assertEqual({p: f.name for p, f in found.items()}, {
-            "windows-x64": "Jefecito-v0.2.0-windows-x64-setup.exe",
-            "macos-arm64": "Jefecito-v0.2.0-macos-arm64.dmg",
+            "windows-x64": "UltraVision-v0.2.0-windows-x64-setup.exe",
+            "macos-arm64": "UltraVision-v0.2.0-macos-arm64.dmg",
         })
 
     def test_missing_platform_fails(self):
@@ -40,14 +40,14 @@ class TestPublish(unittest.TestCase):
 
     def test_manifest_keeps_windows_shape_and_adds_macos(self):
         self.make(FILES)
-        manifest = build_manifest("0.2.0", find_installers(self.dist, "0.2.0"), "https://cdn.example", "jefecito")
+        manifest = build_manifest("0.2.0", find_installers(self.dist, "0.2.0"), "https://cdn.example", "ultravision")
         self.assertEqual(manifest["version"], "0.2.0")
         win, mac = manifest["windows_x64"], manifest["macos_arm64"]
-        self.assertEqual(win["url"], "https://cdn.example/jefecito/v0.2.0/Jefecito-v0.2.0-windows-x64-setup.exe")
-        self.assertEqual(win["latest_url"], "https://cdn.example/jefecito/latest/Jefecito-windows-x64-setup.exe")
-        self.assertEqual(mac["latest_url"], "https://cdn.example/jefecito/latest/Jefecito-macos-arm64.dmg")
+        self.assertEqual(win["url"], "https://cdn.example/ultravision/v0.2.0/UltraVision-v0.2.0-windows-x64-setup.exe")
+        self.assertEqual(win["latest_url"], "https://cdn.example/ultravision/latest/UltraVision-windows-x64-setup.exe")
+        self.assertEqual(mac["latest_url"], "https://cdn.example/ultravision/latest/UltraVision-macos-arm64.dmg")
         self.assertEqual(mac["sha256"], hashlib.sha256(FILES[1].encode()).hexdigest())
-        self.assertEqual(manifest["release_page"], "https://github.com/luisenriquecgongora/jefecito/releases/tag/v0.2.0")
+        self.assertEqual(manifest["release_page"], "https://github.com/luisenriquecgongora/ultravision/releases/tag/v0.2.0")
 
 
 if __name__ == "__main__":
