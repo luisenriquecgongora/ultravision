@@ -20,6 +20,7 @@ import type { TerminalTail } from "./terminalState";
 import type { DayPhase, ResolvedTheme } from "./theme";
 import type { DetailTab, Project, PromotionMatrix, Task } from "./types";
 import { objectFor, ticketObjectLabel } from "./ticketObjects";
+import { AGENT_FILTER_OPTIONS, AgentFilter, agentCounts, filterByAgent } from "./cardFilter";
 
 /** Last Factory matrices per board, kept for the whole session so reopening the office paints at once. */
 const matrixMemo: Record<string, PromotionMatrix> = {};
@@ -123,6 +124,8 @@ export default function OfficeView({
   const [personaMode, setPersonaMode] = useState<PersonaStyleMode>(() => {
     try { return localStorage.getItem(PERSONA_MODE_KEY) === "humans" ? "humans" : "mixed"; } catch { return "mixed"; }
   });
+  const [agentFilter, setAgentFilter] = useState<AgentFilter>("all");
+  const [showAgentList, setShowAgentList] = useState(false);
   const [includeReserved, setIncludeReserved] = useState(true);
   const [showShipped, setShowShipped] = useState(false);
   const [showAllLinks, setShowAllLinks] = useState(false);
@@ -200,15 +203,19 @@ export default function OfficeView({
     return activeProjectTasks;
   }, [mode, allTasks, activeProjectTasks]);
 
+  const agentFilterCounts = useMemo(() => agentCounts(tasksForScene), [tasksForScene]);
+  const filteredTasksForScene = useMemo(() => filterByAgent(tasksForScene, agentFilter), [tasksForScene, agentFilter]);
+  const filteredActiveProjectTasks = useMemo(() => filterByAgent(activeProjectTasks, agentFilter), [activeProjectTasks, agentFilter]);
+
   const floors = useMemo(() => {
     if (mode === "tower") {
-      return buildOfficeTower(projects, tasksForScene, terminalTails, runningTerminals, includeReserved, taskSignals, personaMode);
+      return buildOfficeTower(projects, filteredTasksForScene, terminalTails, runningTerminals, includeReserved, taskSignals, personaMode);
     }
     const idx = Math.max(0, projects.findIndex(p => p.id === activeProjectId));
     const proj = projects[idx];
     if (!proj) return [];
-    return [buildFloor(proj, activeProjectTasks, terminalTails, runningTerminals, idx, includeReserved, taskSignals, personaMode)];
-  }, [mode, projects, activeProjectId, activeProjectTasks, tasksForScene, terminalTails, runningTerminals, includeReserved, taskSignals, personaMode]);
+    return [buildFloor(proj, filteredActiveProjectTasks, terminalTails, runningTerminals, idx, includeReserved, taskSignals, personaMode)];
+  }, [mode, projects, activeProjectId, filteredActiveProjectTasks, filteredTasksForScene, terminalTails, runningTerminals, includeReserved, taskSignals, personaMode]);
 
   const activeFloor = useMemo(
     () => floors.find(f => f.projectId === activeProjectId) || floors[0] || null,
@@ -479,6 +486,50 @@ export default function OfficeView({
 
         <span style={{ flex: 1 }} />
 
+        <div className="office-agent-filter">
+          <select
+            value={agentFilter}
+            aria-label="Filter HQ by recommended agent"
+            title="Filter desks and tickets by recommended agent (e.g. Emiliano Local)"
+            onChange={e => {
+              const next = e.target.value as AgentFilter;
+              setAgentFilter(next);
+              if (next !== "all") setShowAgentList(true);
+            }}
+            style={{ width: "auto", minWidth: 140, padding: "2px 7px", fontSize: 11 }}
+          >
+            {AGENT_FILTER_OPTIONS.map(opt => (
+              <option key={opt.key} value={opt.key}>
+                {opt.label}{opt.key !== "all" && agentFilterCounts[opt.key] ? ` (${agentFilterCounts[opt.key]})` : ""}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className={agentFilter === "emiliano" ? "primary" : "ghost"}
+            style={{ padding: "2px 8px", fontSize: 11 }}
+            title="Show tickets recommended for local execution with Emiliano"
+            onClick={() => {
+              const next: AgentFilter = agentFilter === "emiliano" ? "all" : "emiliano";
+              setAgentFilter(next);
+              setShowAgentList(next === "emiliano");
+            }}
+          >
+            🦙 Emiliano ({agentFilterCounts.emiliano || 0})
+          </button>
+          {agentFilter !== "all" && (
+            <button
+              type="button"
+              className="ghost"
+              style={{ padding: "2px 7px", fontSize: 11 }}
+              onClick={() => setShowAgentList(v => !v)}
+              title="Toggle matching tickets list"
+            >
+              {showAgentList ? "Hide list" : `List (${filteredTasksForScene.length})`}
+            </button>
+          )}
+        </div>
+
         {selectedTaskId && (
           <button
             type="button"
@@ -567,6 +618,42 @@ export default function OfficeView({
           </div>
         ) : (
           <div ref={officeHostRef} className="office-canvas-host" />
+        )}
+
+        {/* Matching recommended-agent tickets drawer inside HQ 3D */}
+        {agentFilter !== "all" && showAgentList && (
+          <div className="office-agent-drawer" onWheel={e => e.stopPropagation()}>
+            <div className="office-agent-drawer-head">
+              <strong>
+                {AGENT_FILTER_OPTIONS.find(o => o.key === agentFilter)?.label || agentFilter}
+                {" · "}
+                {filteredTasksForScene.length}
+              </strong>
+              <button type="button" className="ghost" style={{ padding: "1px 6px", fontSize: 11 }} onClick={() => setShowAgentList(false)}>×</button>
+            </div>
+            <div className="office-agent-drawer-list">
+              {filteredTasksForScene.length === 0 ? (
+                <div className="muted" style={{ fontSize: 11, padding: "8px 4px" }}>No tickets assigned to this agent here.</div>
+              ) : (
+                filteredTasksForScene.slice(0, 60).map(t => {
+                  const proj = projects.find(p => p.id === t.projectId);
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      className="office-agent-row"
+                      onClick={() => onOpenTicketTerminal(t.id)}
+                      title="Open ticket terminal"
+                    >
+                      <span className="mono" style={{ fontWeight: 600 }}>{t.id}</span>
+                      <span className="office-agent-row-title">{t.title}</span>
+                      <span className="muted" style={{ fontSize: 10 }}>{proj?.name || ""} · {t.status}</span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
         )}
 
         {/* Elevator panel: only shown in full HQ Building mode */}

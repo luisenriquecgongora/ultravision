@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { byIdMap, cardKind, filterByKind, filterTopLevel, loadShowKinds, loadTopLevelOnly, parentLabel, saveShowKinds, saveTopLevelOnly, SHOW_ALL, subtasksOf } from "../src/cardFilter.ts";
+import { agentCounts, byIdMap, cardKind, filterByAgent, filterByKind, filterTopLevel, loadShowKinds, loadTopLevelOnly, normalizeAgentKey, parentLabel, saveShowKinds, saveTopLevelOnly, SHOW_ALL, subtasksOf } from "../src/cardFilter.ts";
 
 const all = [
   { id: "E1", kind: "epic", title: "Course setup", status: "todo" },
@@ -69,4 +69,28 @@ test("top level only is saved per board", () => {
   saveTopLevelOnly("P1", true, storage);
   assert.equal(loadTopLevelOnly("P1", storage), true);
   assert.equal(loadTopLevelOnly("P2", storage), false);
+});
+
+test("filterByAgent and agentCounts match recommended agents including local/ollama -> emiliano", () => {
+  const tickets = [
+    { id: "T1", preferredHarness: "emiliano" },
+    { id: "T2", preferredHarness: "local" },
+    { id: "T3", preferredHarness: "ollama" },
+    { id: "T4", preferredHarness: "claude" },
+    { id: "T5", preferredHarness: "antigravity" },
+    { id: "T6", preferredHarness: "" },
+  ];
+  assert.equal(normalizeAgentKey("Local"), "emiliano");
+  assert.equal(normalizeAgentKey("Antigravity"), "agy");
+  assert.deepEqual(filterByAgent(tickets, "emiliano").map(t => t.id), ["T1", "T2", "T3"]);
+  assert.deepEqual(filterByAgent(tickets, "claude").map(t => t.id), ["T4"]);
+  assert.deepEqual(filterByAgent(tickets, "agy").map(t => t.id), ["T5"]);
+  assert.deepEqual(filterByAgent(tickets, "unassigned").map(t => t.id), ["T6"]);
+  assert.equal(filterByAgent(tickets, "all").length, 6);
+
+  const counts = agentCounts(tickets);
+  assert.equal(counts.emiliano, 3);
+  assert.equal(counts.claude, 1);
+  assert.equal(counts.agy, 1);
+  assert.equal(counts.unassigned, 1);
 });

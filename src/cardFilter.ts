@@ -17,6 +17,52 @@ interface Ticket {
   parentId?: string | null;
   status?: string;
   title?: string;
+  preferredHarness?: string;
+}
+
+/** Recommended-agent filter value (board, list, and HQ 3D view). */
+export type AgentFilter = "all" | "emiliano" | "claude" | "agy" | "codex" | "opencode" | "grok" | "unassigned";
+
+export const AGENT_FILTER_OPTIONS: { key: AgentFilter; label: string; shortLabel: string }[] = [
+  { key: "all", label: "All agents", shortLabel: "All" },
+  { key: "emiliano", label: "🦙 Emiliano (Local)", shortLabel: "Emiliano" },
+  { key: "claude", label: "⚡ Claude", shortLabel: "Claude" },
+  { key: "agy", label: "⚡ Antigravity", shortLabel: "Antigravity" },
+  { key: "codex", label: "⚡ Codex", shortLabel: "Codex" },
+  { key: "opencode", label: "⚡ OpenCode", shortLabel: "OpenCode" },
+  { key: "grok", label: "⚡ Grok", shortLabel: "Grok" },
+  { key: "unassigned", label: "No recommended agent", shortLabel: "Unassigned" },
+];
+
+/** Normalizes legacy/synonym harness names (`local`, `ollama`, `antigravity`, `claude-code`) into canonical keys. */
+export function normalizeAgentKey(raw: string | null | undefined): string {
+  const s = (raw || "").trim().toLowerCase();
+  if (!s) return "";
+  if (s === "local" || s === "ollama" || s === "emiliano" || s === "emiliano (local)") return "emiliano";
+  if (s === "claude" || s === "claude-code") return "claude";
+  if (s === "agy" || s === "antigravity") return "agy";
+  if (s === "codex" || s === "openai-codex") return "codex";
+  if (s === "opencode") return "opencode";
+  if (s === "grok") return "grok";
+  return s;
+}
+
+/** Filters tickets by recommended agent (`preferredHarness`), or unassigned when `filter === "unassigned"`. */
+export function filterByAgent<T extends { preferredHarness?: string }>(tasks: T[], filter: AgentFilter): T[] {
+  if (filter === "all") return tasks;
+  if (filter === "unassigned") return tasks.filter(t => !normalizeAgentKey(t.preferredHarness));
+  return tasks.filter(t => normalizeAgentKey(t.preferredHarness) === filter);
+}
+
+/** Counts tickets per canonical recommended agent key (plus `unassigned`). */
+export function agentCounts(tasks: readonly { preferredHarness?: string }[]): Record<string, number> {
+  const counts: Record<string, number> = { all: tasks.length, unassigned: 0 };
+  for (const t of tasks) {
+    const k = normalizeAgentKey(t.preferredHarness);
+    if (!k) counts.unassigned = (counts.unassigned || 0) + 1;
+    else counts[k] = (counts[k] || 0) + 1;
+  }
+  return counts;
 }
 
 export function cardKind(t: Ticket, byId: Map<string, Ticket>): CardKind {
