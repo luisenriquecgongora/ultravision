@@ -11,9 +11,11 @@ use crate::db;
 struct ApiInfo { port: u16, token: String, base_url: String }
 
 fn api_info_path() -> PathBuf {
-    if let Ok(p) = std::env::var("JEFECITO_DB") {
-        let pb = PathBuf::from(p);
-        return pb.parent().unwrap_or(&pb).join("api.json");
+    if let Ok(p) = std::env::var("ULTRAVISION_DB").or_else(|_| std::env::var("JEFECITO_DB")) {
+        if !p.trim().is_empty() {
+            let pb = PathBuf::from(p);
+            return pb.parent().unwrap_or(&pb).join("api.json");
+        }
     }
     dirs::home_dir().unwrap_or_else(|| PathBuf::from(".")).join(".jefecito").join("api.json")
 }
@@ -76,7 +78,7 @@ fn check_auth(req: &tiny_http::Request, token: &str) -> bool {
         let name = h.field.as_str().as_str().to_ascii_lowercase();
         let val = h.value.as_str();
         if name == "authorization" && val == format!("Bearer {token}") { return true; }
-        if name == "x-jefecito-token" && val == token { return true; }
+        if (name == "x-ultravision-token" || name == "x-jefecito-token") && val == token { return true; }
     }
     false
 }
@@ -96,7 +98,7 @@ fn handle(mut req: tiny_http::Request, token: &str) {
     if method == Method::Options {
         let mut r = Response::from_data(Vec::new()).with_status_code(StatusCode(204));
         let _ = r.add_header(Header::from_bytes(&b"Access-Control-Allow-Origin"[..], &b"*"[..]).unwrap());
-        let _ = r.add_header(Header::from_bytes(&b"Access-Control-Allow-Headers"[..], &b"Content-Type, Authorization, X-Jefecito-Token"[..]).unwrap());
+        let _ = r.add_header(Header::from_bytes(&b"Access-Control-Allow-Headers"[..], &b"Content-Type, Authorization, X-UltraVision-Token, X-Jefecito-Token"[..]).unwrap());
         let _ = r.add_header(Header::from_bytes(&b"Access-Control-Allow-Methods"[..], &b"GET,POST,PATCH,DELETE,OPTIONS"[..]).unwrap());
         let _ = req.respond(r); return;
     }
@@ -106,7 +108,7 @@ fn handle(mut req: tiny_http::Request, token: &str) {
 
     let seg: Vec<&str> = segments.iter().map(|s|s.as_str()).collect();
     let res = match (method.clone(), seg.as_slice()) {
-        (Method::Get, ["api","health"]) => json_resp(200, json!({"ok":true,"service":"jefecito"})),
+        (Method::Get, ["api","health"]) => json_resp(200, json!({"ok":true,"service":"ultravision"})),
         (Method::Get, ["api","db"]) => json_resp(200, json!({"path": db::db_path().to_string_lossy()})),
         (Method::Get, ["api","projects"]) => match db::list_projects() { Ok(v)=>json_resp(200,json!(v)), Err(e)=>json_resp(500,json!({"error":e.to_string()})) },
         (Method::Post, ["api","projects"]) => {
@@ -217,7 +219,7 @@ fn handle(mut req: tiny_http::Request, token: &str) {
         }
         (Method::Post, ["api","gates", _id, "decide"]) => json_resp(403, json!({
             "error": "gate_decisions_in_app",
-            "hint": "approve or reject gates in the Jefecito app (ticket Updates, Inbox or the column panel)",
+            "hint": "approve or reject gates in the UltraVision app (ticket Updates, Inbox or the column panel)",
         })),
         (Method::Post, ["api","projects", id, "statuses"]) => {
             let body = read_body(&mut req);
@@ -461,19 +463,25 @@ fn handle(mut req: tiny_http::Request, token: &str) {
 }
 
 pub fn start_server() {
-    let port: u16 = std::env::var("JEFECITO_API_PORT").ok().and_then(|v|v.parse().ok()).unwrap_or(47621);
-    let token = std::env::var("JEFECITO_API_TOKEN").unwrap_or_else(|_| format!("jef_{}", &uuid::Uuid::new_v4().simple().to_string()[..24]));
+    let port: u16 = std::env::var("ULTRAVISION_API_PORT")
+        .or_else(|_| std::env::var("JEFECITO_API_PORT"))
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(47621);
+    let token = std::env::var("ULTRAVISION_API_TOKEN")
+        .or_else(|_| std::env::var("JEFECITO_API_TOKEN"))
+        .unwrap_or_else(|_| format!("ult_{}", &uuid::Uuid::new_v4().simple().to_string()[..24]));
     let server = match Server::http(format!("127.0.0.1:{port}")) {
         Ok(s)=>s,
         Err(e)=>{
-            crate::logger::error("api", &format!("Jefecito API server failed to bind to 127.0.0.1:{port}: {e}"));
-            eprintln!("Jefecito API server failed to bind: {e}");
+            crate::logger::error("api", &format!("UltraVision API server failed to bind to 127.0.0.1:{port}: {e}"));
+            eprintln!("UltraVision API server failed to bind: {e}");
             return;
         }
     };
     write_api_info(port, &token);
-    crate::logger::info("api", &format!("Jefecito API server running on http://127.0.0.1:{port}"));
-    println!("Jefecito API listening on http://127.0.0.1:{port}");
+    crate::logger::info("api", &format!("UltraVision API server running on http://127.0.0.1:{port}"));
+    println!("UltraVision API listening on http://127.0.0.1:{port}");
     thread::spawn(move || {
         for req in server.incoming_requests() {
             handle(req, &token);

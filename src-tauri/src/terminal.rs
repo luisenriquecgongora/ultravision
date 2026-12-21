@@ -439,6 +439,7 @@ pub fn workbench_env(project_id: Option<&str>, cwd: &str) -> Vec<(String, String
         ("TERM".into(), "xterm-256color".into()),
         ("COLORTERM".into(), "truecolor".into()),
         ("ULTRAVISION_WORKBENCH".into(), "1".into()),
+        ("ULTRAVISION_REPO".into(), cwd.into()),
         ("JEFECITO_REPO".into(), cwd.into()),
     ];
     if let Some(pid) = project_id.map(str::trim).filter(|s| !s.is_empty()) {
@@ -455,11 +456,15 @@ pub fn workbench_env(project_id: Option<&str>, cwd: &str) -> Vec<(String, String
     env
 }
 
-/// Environment that tells a harness which ticket this terminal belongs to, and puts `jefecito` on PATH.
+/// Environment that tells a harness which ticket this terminal belongs to, and puts `ultravision` / `jefecito` on PATH.
 pub fn ticket_env(task_id: &str, project_id: &str, branch: &str, repo: &str) -> Vec<(String, String)> {
     let mut env = vec![
         ("TERM".into(), "xterm-256color".into()),
         ("COLORTERM".into(), "truecolor".into()),
+        ("ULTRAVISION_TASK_ID".into(), task_id.into()),
+        ("ULTRAVISION_PROJECT_ID".into(), project_id.into()),
+        ("ULTRAVISION_BRANCH".into(), branch.into()),
+        ("ULTRAVISION_REPO".into(), repo.into()),
         ("JEFECITO_TASK_ID".into(), task_id.into()),
         ("JEFECITO_PROJECT_ID".into(), project_id.into()),
         ("JEFECITO_BRANCH".into(), branch.into()),
@@ -508,7 +513,7 @@ fn on_path(exe: &str) -> bool {
 
 fn default_shell() -> Vec<String> {
     pick_shell(
-        std::env::var("JEFECITO_SHELL").ok(),
+        std::env::var("ULTRAVISION_SHELL").ok().or_else(|| std::env::var("JEFECITO_SHELL").ok()),
         cfg!(windows),
         cfg!(windows) && on_path("pwsh.exe"),
         std::env::var("SHELL").ok(),
@@ -1303,7 +1308,7 @@ pub fn explain_selection(
     let installed = list_local_models();
     let model = pick_fast_explain_model(preferred_model, &installed);
     let prompt = format!(
-        "You are Emiliano, a concise local engineering assistant inside Jefecito.\n\
+        "You are Emiliano, a concise local engineering assistant inside UltraVision.\n\
          Explain what the highlighted excerpt means in 2 to 4 clear, practical sentences.\n\
          Avoid filler or preamble; get straight to the explanation.\n\n\
          Ticket: {title}\n\

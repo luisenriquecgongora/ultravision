@@ -152,7 +152,7 @@ pub fn repos_from_manifest(manifest: &Path) -> Result<(Vec<WorkspaceRepo>, Vec<S
     let name = dir_name(manifest);
     let text = std::fs::read_to_string(manifest).map_err(|e| format!("cannot read {name}: {e}"))?;
     let v: Value = serde_json::from_str(&text)
-        .map_err(|e| format!("{name} is not in JSON form ({e}); Jefecito reads JSON-formatted .repos manifests"))?;
+        .map_err(|e| format!("{name} is not in JSON form ({e}); UltraVision reads JSON-formatted .repos manifests"))?;
     let base = manifest.parent().map(Path::to_path_buf).unwrap_or_default();
     let ws = v.get("workspace").cloned().unwrap_or(Value::Null);
     let default_stages = str_list(ws.get("defaultStages"));
@@ -756,12 +756,7 @@ pub fn project_graph(project_id: &str, repo: Option<String>, limit: Option<usize
         warnings.push("no git repos in this project".into());
         return Ok(RepoGraph { project_id: p.id, warnings, ..Default::default() });
     };
-    let mut prefixes = vec![p.ticket_prefix.to_ascii_uppercase()];
-    for x in repos.manifest_path.as_deref().map(|m| manifest_prefixes(Path::new(m))).unwrap_or_default() {
-        if !prefixes.contains(&x) {
-            prefixes.push(x);
-        }
-    }
+    let prefixes = project_ticket_prefixes(&p, repos.manifest_path.as_deref());
     let mut g = graph_for_repo(&p.id, chosen, &prefixes, limit.unwrap_or(300).clamp(20, 5000), all_branches);
     g.repos = names;
     g.deployments = db::list_deployments(&g.project_id, Some(g.repo.clone()), None, 50).map_err(|e| e.to_string())?;
@@ -915,10 +910,7 @@ pub fn repo_branches(project_id: &str, repo: Option<String>) -> Result<RepoBranc
         warnings.push("no git repos in this project".into());
         return Ok(RepoBranches { project_id: p.id, warnings, ..Default::default() });
     };
-    let mut prefixes = vec![p.ticket_prefix.to_ascii_uppercase()];
-    for x in repos.manifest_path.as_deref().map(|m| manifest_prefixes(Path::new(m))).unwrap_or_default() {
-        if !prefixes.contains(&x) { prefixes.push(x); }
-    }
+    let prefixes = project_ticket_prefixes(&p, repos.manifest_path.as_deref());
     let mut b = branches_for_repo(&p.id, chosen, &prefixes);
     b.repos = names;
     if let Some(w) = wanted.filter(|w| *w != chosen.name) {
@@ -1049,14 +1041,27 @@ pub fn project_matrix(project_id: &str) -> Result<PromotionMatrix, String> {
     Ok(m)
 }
 
-fn scan_project_matrix(p: &db::Project, deployments: &[db::Deployment]) -> PromotionMatrix {
-    let repos = repos_for_paths(&p.id, &p.paths, &p.dev_branch, &p.protected_branches);
+/// All ticket prefixes to scan for a project: its current `ticket_prefix`, any prefixes
+/// declared in its `.repos` manifest, and any prefixes already used by existing tasks in the DB
+/// (so migrating a board's prefix, e.g. JEF -> ULT, never hides historical tickets in git scans).
+fn project_ticket_prefixes(p: &db::Project, manifest_path: Option<&str>) -> Vec<String> {
     let mut prefixes = vec![p.ticket_prefix.to_ascii_uppercase()];
-    for x in repos.manifest_path.as_deref().map(|m| manifest_prefixes(Path::new(m))).unwrap_or_default() {
+    for x in manifest_path.map(|m| manifest_prefixes(Path::new(m))).unwrap_or_default() {
         if !prefixes.contains(&x) {
             prefixes.push(x);
         }
     }
+    for x in db::project_task_prefixes(&p.id) {
+        if !prefixes.contains(&x) {
+            prefixes.push(x);
+        }
+    }
+    prefixes
+}
+
+fn scan_project_matrix(p: &db::Project, deployments: &[db::Deployment]) -> PromotionMatrix {
+    let repos = repos_for_paths(&p.id, &p.paths, &p.dev_branch, &p.protected_branches);
+    let prefixes = project_ticket_prefixes(p, repos.manifest_path.as_deref());
     let mut m = matrix_for_repos(&p.id, &repos.repos, &prefixes, deployments);
     m.manifest_path = repos.manifest_path;
     m.warnings.splice(0..0, repos.warnings);

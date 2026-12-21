@@ -701,7 +701,7 @@ fn init(conn: &Connection) -> SqlResult<()> {
             id TEXT PRIMARY KEY,
             name TEXT NOT NULL,
             description TEXT NOT NULL DEFAULT '',
-            ticket_prefix TEXT NOT NULL DEFAULT 'JEF',
+            ticket_prefix TEXT NOT NULL DEFAULT 'ULT',
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL,
             last_opened_at TEXT
@@ -939,7 +939,7 @@ fn init(conn: &Connection) -> SqlResult<()> {
     }
     let has_ticket_prefix: i64 = conn.query_row("SELECT COUNT(*) FROM pragma_table_info('projects') WHERE name='ticket_prefix'", [], |r| r.get(0)).unwrap_or(0);
     if has_ticket_prefix == 0 {
-        let _ = conn.execute("ALTER TABLE projects ADD COLUMN ticket_prefix TEXT NOT NULL DEFAULT 'JEF'", []);
+        let _ = conn.execute("ALTER TABLE projects ADD COLUMN ticket_prefix TEXT NOT NULL DEFAULT 'ULT'", []);
     }
     let has_wf_policy: i64 = conn.query_row("SELECT COUNT(*) FROM pragma_table_info('projects') WHERE name='workflow_policy'", [], |r| r.get(0)).unwrap_or(0);
     if has_wf_policy == 0 {
@@ -1437,7 +1437,7 @@ fn normalize_ticket_prefix(raw: &str) -> String {
         .map(|c| c.to_ascii_uppercase())
         .take(8)
         .collect();
-    if clean.is_empty() { "JEF".to_string() } else { clean }
+    if clean.is_empty() { "ULT".to_string() } else { clean }
 }
 
 fn project_ticket_prefix(conn: &Connection, project_id: &str) -> String {
@@ -1446,7 +1446,7 @@ fn project_ticket_prefix(conn: &Connection, project_id: &str) -> String {
         .optional()
         .ok()
         .flatten();
-    normalize_ticket_prefix(raw.as_deref().unwrap_or("JEF"))
+    normalize_ticket_prefix(raw.as_deref().unwrap_or("ULT"))
 }
 
 pub fn create_task(input: TaskInput, actor: &str, harness: &str) -> SqlResult<Task> {
@@ -2930,7 +2930,7 @@ pub fn list_projects() -> SqlResult<Vec<Project>> {
     let conn = open()?;
     let mut stmt = conn.prepare("SELECT * FROM projects ORDER BY position ASC, created_at ASC, id ASC")?;
     let rows = stmt.query_map([], |r| {
-        let prefix = normalize_ticket_prefix(&r.get::<_, String>("ticket_prefix").unwrap_or_else(|_| "JEF".into()));
+        let prefix = normalize_ticket_prefix(&r.get::<_, String>("ticket_prefix").unwrap_or_else(|_| "ULT".into()));
         let workflow_policy = r.get::<_, String>("workflow_policy").unwrap_or_default();
         let workflow_mode = r.get::<_, String>("workflow_mode").unwrap_or_else(|_| "custom".into());
         let dev_branch = r.get::<_, String>("dev_branch").unwrap_or_else(|_| "dev".into());
@@ -3319,7 +3319,7 @@ pub fn create_project(input: ProjectInput) -> SqlResult<Project> {
     let conn = open()?;
     let ts = now();
     let id = format!("PRJ-{}", &uuid::Uuid::new_v4().simple().to_string()[..8].to_uppercase());
-    let prefix = normalize_ticket_prefix(input.ticket_prefix.as_deref().unwrap_or("JEF"));
+    let prefix = normalize_ticket_prefix(input.ticket_prefix.as_deref().unwrap_or("ULT"));
     conn.execute("INSERT INTO projects(id,name,description,ticket_prefix,created_at,updated_at,last_opened_at) VALUES(?1,?2,?3,?4,?5,?6,?7)", params![id, input.name.trim(), input.description.unwrap_or_default(), prefix, ts, ts, ts])?;
     ensure_default_statuses(&conn, &id)?;
     if let Some(paths) = input.paths {
@@ -3651,7 +3651,7 @@ pub fn export_project_workflow_md(id: &str) -> Result<String, String> {
         .join(", ");
     let policy_body = if p.workflow_policy.trim().is_empty() {
         format!(
-            "- Work autonomously on feature branches (`feat/{prefix}-<id>-<slug>`).\n- Integrate verified work into `{dev}`.\n- **HARD STOP**: Request explicit human confirmation in Jefecito (`jefecito gate request <TICKET_ID> --gate merge_prod --branch <branch>`) before merging or pushing to protected branches ([{prot}]).",
+            "- Work autonomously on feature branches (`feat/{prefix}-<id>-<slug>`).\n- Integrate verified work into `{dev}`.\n- **HARD STOP**: Request explicit human confirmation in UltraVision (`ultravision gate request <TICKET_ID> --gate merge_prod --branch <branch>`) before merging or pushing to protected branches ([{prot}]).",
             prefix = p.ticket_prefix,
             dev = if p.dev_branch.trim().is_empty() { "dev" } else { p.dev_branch.trim() },
             prot = p.protected_branches
@@ -3660,7 +3660,7 @@ pub fn export_project_workflow_md(id: &str) -> Result<String, String> {
         p.workflow_policy.clone()
     };
     let content = format!(
-        "---\nproject: \"{}\"\nticket_prefix: \"{}\"\nworkflow_mode: \"{}\"\ndev_branch: \"{}\"\nprotected_branches: [{}]\n---\n\n# {} — Agent Workflow & Autonomy Policy\n\n{}\n\n## Jefecito Approval Gate Commands\n- Request human confirmation before protected merge:\n  `jefecito gate request <TICKET_ID> --gate merge_prod --branch <target_branch> --summary \"summary + verification\"`\n- Check gate status before merging/pushing:\n  `jefecito gate check <TICKET_ID> --branch <target_branch>`\n\n## Plans\n- Save every plan, proposal or design to the ticket's Plan tab (not only chat or a repo file), and update it when it changes:\n  `jefecito plan <TICKET_ID> --file <plan.md>`\n\n## UI Changes: Before/After Screenshots\n- When anything visible changes, capture the screen before and after (same state and size), save PNGs outside the repo, and attach them:\n  `jefecito shot add <TICKET_ID> <before.png> --before --caption \"<screen + state>\"`\n  `jefecito shot add <TICKET_ID> <after.png> --after --caption \"<screen + state>\"`\n- If the UI cannot be run or captured, say why in the ticket note.\n",
+        "---\nproject: \"{}\"\nticket_prefix: \"{}\"\nworkflow_mode: \"{}\"\ndev_branch: \"{}\"\nprotected_branches: [{}]\n---\n\n# {} — Agent Workflow & Autonomy Policy\n\n{}\n\n## UltraVision Approval Gate Commands\n- Request human confirmation before protected merge:\n  `ultravision gate request <TICKET_ID> --gate merge_prod --branch <target_branch> --summary \"summary + verification\"`\n- Check gate status before merging/pushing:\n  `ultravision gate check <TICKET_ID> --branch <target_branch>`\n\n## Plans\n- Save every plan, proposal or design to the ticket's Plan tab (not only chat or a repo file), and update it when it changes:\n  `ultravision plan <TICKET_ID> --file <plan.md>`\n\n## UI Changes: Before/After Screenshots\n- When anything visible changes, capture the screen before and after (same state and size), save PNGs outside the repo, and attach them:\n  `ultravision shot add <TICKET_ID> <before.png> --before --caption \"<screen + state>\"`\n  `ultravision shot add <TICKET_ID> <after.png> --after --caption \"<screen + state>\"`\n- If the UI cannot be run or captured, say why in the ticket note.\n",
         p.name, p.ticket_prefix, p.workflow_mode, p.dev_branch, prot_yaml, p.name, policy_body
     );
     fs::write(&target, content).map_err(|e| format!("Failed to write WORKFLOW.md: {e}"))?;
@@ -3874,10 +3874,30 @@ pub fn check_gate(project_id: Option<String>, task_id: Option<String>, target_br
             allowed: false,
             requires_approval: true,
             target_branch: branch.to_string(),
-            reason: format!("Blocked by Jefecito workflow policy: protected branch '{branch}' requires explicit human confirmation in Jefecito."),
+            reason: format!("Blocked by UltraVision workflow policy: protected branch '{branch}' requires explicit human confirmation in UltraVision."),
             approval_id: None,
         })
     }
+}
+
+/// Distinct uppercase ticket prefixes already present on tasks in `project_id`
+/// (e.g. legacy `JEF` tickets on a board migrated to `ULT`), so git scans keep finding them.
+pub fn project_task_prefixes(project_id: &str) -> Vec<String> {
+    let Ok(conn) = open() else { return vec![]; };
+    let Ok(mut stmt) = conn.prepare(
+        "SELECT DISTINCT UPPER(SUBSTR(id, 1, INSTR(id, '-') - 1)) FROM tasks WHERE project_id=?1 AND INSTR(id, '-') > 1",
+    ) else {
+        return vec![];
+    };
+    stmt.query_map(params![project_id], |r| r.get::<_, String>(0))
+        .ok()
+        .map(|rows| {
+            rows.filter_map(Result::ok)
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric()))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
