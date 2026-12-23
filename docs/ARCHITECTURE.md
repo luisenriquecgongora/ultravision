@@ -2,6 +2,41 @@
 
 Map of UltraVision (formerly Jefecito): parts, data flow, and where to change things. Keep it current when a change adds, removes, or rewires a part (`AGENTS.md`, section 11).
 
+## Discovery boards and pinned navigation
+
+The reusable **Idea Discovery** preset in `src/boardPresets.ts` keeps epics, plans,
+research agents, screenshots and drawings. It disables Git/delivery and merge gates.
+Applying it uses the existing board-settings review flow; no board is created.
+`ready_to_build` and `parked` remain nonterminal; only `done` and `cancelled`
+close work. Standard status keys are retained when converting a delivery board.
+
+Board tabs offer **Pin left**, **Pin right** and **Unpin** in their context menu
+(also accessible with Shift+F10). `src/boardPins.ts` persists preferences in local
+storage, then groups only boards allowed by the existing visibility rules. Each
+edge group stays outside the scrolling unpinned group; overflowing edge groups
+scroll independently. Dragging reorders within a group, and pinning changes groups.
+These are local UI preferences, not shared database fields.
+
+```mermaid
+flowchart LR
+  settings["Board preset picker"] --> preset["Idea Discovery preset"]
+  preset --> review["Review columns and existing ticket mapping"]
+  review --> db["Existing board settings and statuses"]
+  menu["Board tab: Pin left / right / Unpin"] --> pins["boardPins.ts + local storage"]
+  visibility["Visible boards only"] --> groups["Left | scrolling center | Right"]
+  pins --> groups
+  classDef input fill:#ede9fe,stroke:#7c3aed,color:#3b0764
+  classDef ours fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+  classDef gate fill:#fef9c3,stroke:#ca8a04,color:#713f12
+  classDef output fill:#dcfce7,stroke:#16a34a,color:#14532d
+  class settings,menu input
+  class preset,pins,visibility ours
+  class review gate
+  class db,groups output
+```
+
+Purple: user actions. Blue: application logic. Yellow: review. Green: saved state and UI.
+
 ## Color palette
 
 | Color | Meaning | Mermaid class |
