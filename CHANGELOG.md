@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.21.0](https://github.com/luisenriquecgongora/ultravision/compare/v0.20.0...v0.21.0) (2026-12-23)
+
+
+### Features
+
+* **cli:** [JEF-B97116E8] add ultravision.py entrypoint and ULT default ([7beeb03](https://github.com/luisenriquecgongora/ultravision/commit/7beeb031d9364c13a4f4f5c09b75ed4714103bd1))
+* **tauri:** [JEF-B97116E8] default ULT prefix and UltraVision env vars ([f01a85b](https://github.com/luisenriquecgongora/ultravision/commit/f01a85bf8c39839dab83bae0e4b1f08f345e2cca))
+* **ui:** [ULT-0E2FE9A2] add continuous horizontal scroll to Timeline ([10a33d4](https://github.com/luisenriquecgongora/ultravision/commit/10a33d4919700a1613847c5cfefdda7989e843fa))
+* **ui:** add Idea Discovery board preset ([83a29bb](https://github.com/luisenriquecgongora/ultravision/commit/83a29bb6ebd6eb2c351dedd0e757faf1ebd3c081))
+* **ui:** Idea Discovery preset and pinned board tabs ([21fd830](https://github.com/luisenriquecgongora/ultravision/commit/21fd830e09b2121873bf3c84ee8b02d121493e21))
+* **ui:** pin board tabs to either end ([ebd6294](https://github.com/luisenriquecgongora/ultravision/commit/ebd62940d6edd6466c5471f8eb24cfe6dbf9895c))
+
 ## [0.20.0](https://github.com/luisenriquecgongora/jefecito/compare/v0.19.0...v0.20.0) (2026-12-21)
 
 
