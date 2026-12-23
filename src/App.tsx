@@ -12,6 +12,7 @@ import { WorkbenchTerminal } from "./WorkbenchTerminal";
 import { TicketTracePanel } from "./TicketTracePanel";
 import { TabStrip } from "./TabStrip";
 import { escLeavesFullView, tabRenameTarget } from "./tabStripState";
+import { BoardPinSide, groupBoardTabs, loadBoardPins, saveBoardPins, setBoardPin } from "./boardPins";
 import { CardThumb } from "./CardThumb";
 import { CardMenu, MergeDialog } from "./CardMenu";
 import { ActivityItem, ageLabel, daysSince, feedTab, isStuck, isUnread, loadFeedSeen, prChip, PullRequest, saveFeedSeen } from "./cardSignals";
@@ -504,6 +505,7 @@ export default function App() {
   const [editingCol, setEditingCol] = useState<string | null>(null);
   const [editingColValue, setEditingColValue] = useState("");
   const [tabContextMenu, setTabContextMenu] = useState<{ x: number; y: number; projectId: string } | null>(null);
+  const [boardPins, setBoardPins] = useState(() => loadBoardPins());
   const [renamingTabId, setRenamingTabId] = useState<string | null>(null);
   const [tabNameDraft, setTabNameDraft] = useState("");
   const tabRenameCancelled = useRef(false);
@@ -598,6 +600,7 @@ export default function App() {
   const activeProject = useMemo(() => projects.find(p => p.id === activeProjectId) || projects[0] || null, [projects, activeProjectId]);
   // Boards offered in tabs, the switcher and the HQ tower (Underground boards only when shown).
   const navProjects = useMemo(() => shownProjects(projects, showUnderground, activeProject?.id || null), [projects, showUnderground, activeProject?.id]);
+  const boardTabGroups = useMemo(() => groupBoardTabs(navProjects, boardPins), [navProjects, boardPins]);
   const hiddenBoards = undergroundCount(projects);
   // Simple boards switch features off (see boardPresets.ts); hidden views fall back to ones that exist.
   // The app mode (appMode.ts) hides dev features on every board, on top of the board's own switches.
@@ -1141,6 +1144,8 @@ export default function App() {
 
   async function handleTabReorder(fromId: string, targetId: string, side: "left" | "right") {
     if (!fromId || !targetId || fromId === targetId) return;
+    // Pinning is explicit; dragging reorders only within the current pin group.
+    if (boardPins[fromId] !== boardPins[targetId]) return;
     const ids = projects.map(p => p.id);
     const fromIdx = ids.indexOf(fromId);
     if (fromIdx < 0 || !ids.includes(targetId)) return;
@@ -1172,6 +1177,17 @@ export default function App() {
       setProjects(updated);
     } catch (err: any) {
       setErr(String(err?.message || err));
+    }
+  }
+
+  function pinBoard(id: string, side: BoardPinSide | null) {
+    const next = setBoardPin(boardPins, id, side);
+    try {
+      saveBoardPins(next);
+      setBoardPins(next);
+      setTabContextMenu(null);
+    } catch {
+      setErr("Could not save board pin preference. Check local storage access and try again.");
     }
   }
 
@@ -1440,7 +1456,9 @@ export default function App() {
           <span className="tab-title">All</span>
           <span className="tab-badge">{globalTasks.length || stats.total}</span>
         </div>
-        {navProjects.map(pj => {
+        {(["left", "none", "right"] as const).map(group => (
+          (group === "none" || boardTabGroups[group].length > 0) && <div key={group} className={`project-tab-group project-tab-group-${group}`} aria-label={group === "none" ? "Unpinned boards" : `Boards pinned ${group}`}>
+        {boardTabGroups[group].map(pj => {
           const isPjActive = !allProjectsMode && activeProject?.id === pj.id;
           const isDraggingThis = dragTabId === pj.id;
           const isOverThis = dragOverTab?.id === pj.id;
@@ -1449,6 +1467,17 @@ export default function App() {
           return (
             <div
               key={pj.id}
+              role="button"
+              tabIndex={0}
+              onKeyDown={e => {
+                if (e.target !== e.currentTarget) return;
+                if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setAllProjectsMode(false); void switchProject(pj.id); }
+                if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+                  e.preventDefault();
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  setTabContextMenu({ x: rect.left, y: rect.bottom, projectId: pj.id });
+                }
+              }}
               className={`project-tab ${isPjActive ? "active" : ""} ${pj.hidden ? "underground" : ""} ${isDraggingThis ? "tab-dragging" : ""} ${overSide === "left" ? "tab-drag-left" : overSide === "right" ? "tab-drag-right" : ""}`}
               draggable={renamingTabId !== pj.id}
               onDragStart={e => {
@@ -1501,7 +1530,7 @@ export default function App() {
               onContextMenu={e => { e.preventDefault(); setTabContextMenu({ x:e.clientX, y:e.clientY, projectId:pj.id }); }}
               title={`${pj.name}\nPrefix: ${pj.ticketPrefix || "ULT"}-*\nPrimary: ${pj.primaryPath || "(none)"}\nDrag left or right to reorder • Double-click to rename • Right-click for options`}
             >
-              <span className="tab-icon">📁</span>
+              <span className="tab-icon" aria-label={boardPins[pj.id] ? `Pinned ${boardPins[pj.id]}` : undefined}>{boardPins[pj.id] ? "📌" : "📁"}</span>
               {renamingTabId === pj.id ? (
                 <input
                   className="tab-rename-input"
@@ -1542,6 +1571,8 @@ export default function App() {
             </div>
           );
         })}
+          </div>
+        ))}
 
         <button className="add-tab-btn" title="Create new project..." onClick={()=>setShowProjectForm(true)}>+</button>
         {hiddenBoards > 0 && (
@@ -4402,7 +4433,7 @@ ${path}`)) return; await api.removeProjectPath(p.id,path); await refresh(); }}>R
         <div
           className="context-menu"
           style={{
-            top: Math.min(tabContextMenu.y, window.innerHeight - 240),
+            top: Math.max(8, Math.min(tabContextMenu.y, window.innerHeight - 410)),
             left: Math.min(tabContextMenu.x, window.innerWidth - 220),
           }}
           onClick={e=>e.stopPropagation()}
@@ -4410,6 +4441,16 @@ ${path}`)) return; await api.removeProjectPath(p.id,path); await refresh(); }}>R
           <div style={{padding:"6px 10px 4px", fontSize:11, fontWeight:700, color:"var(--muted)", textTransform:"uppercase"}}>
             {projects.find(p=>p.id===tabContextMenu.projectId)?.name || "Project"}
           </div>
+          <button className="context-menu-item" disabled={boardPins[tabContextMenu.projectId] === "left"} onClick={() => pinBoard(tabContextMenu.projectId, "left")}>
+            <span className="icon">←</span><span>Pin left</span>
+          </button>
+          <button className="context-menu-item" disabled={boardPins[tabContextMenu.projectId] === "right"} onClick={() => pinBoard(tabContextMenu.projectId, "right")}>
+            <span className="icon">→</span><span>Pin right</span>
+          </button>
+          {boardPins[tabContextMenu.projectId] && <button className="context-menu-item" onClick={() => pinBoard(tabContextMenu.projectId, null)}>
+            <span className="icon">📌</span><span>Unpin</span>
+          </button>}
+          <div className="context-menu-divider" />
           <button className="context-menu-item" onClick={()=>{ const pid=tabContextMenu.projectId; setTabContextMenu(null); openProjectConfig(pid); }}>
             <span className="icon">⚙</span>
             <span>Configure project...</span>
