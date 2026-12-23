@@ -54,6 +54,25 @@ const withPositions = (cols: Omit<ProjectStatus, "position">[]): ProjectStatus[]
  */
 export const BOARD_PRESETS: BoardPreset[] = [
   {
+    key: "discovery",
+    label: "Idea Discovery",
+    forWhat: "Early product ideas: one epic per idea, research and refinement before a build decision",
+    columns: withPositions([
+      col("backlog", "Raw Ideas", "#9AA3AD", "Captured ideas; not approved for implementation."),
+      col("ready", "Next to Research", "#2F5DA9", "Selected for research or further refinement."),
+      col("in_progress", "Researching & Refining", "#C2410C", "Gathering evidence and shaping the proposal.", { wipLimit: 3 }),
+      col("blocked", "Blocked", "#B42318", "Needs information or an external dependency."),
+      col("review", "Decision Review", "#805AD5", "Review evidence and decide whether to proceed, park or drop."),
+      col("ready_to_build", "Ready to Build", "#0891B2", "Approved for delivery; implementation is not complete."),
+      col("parked", "Parked", "#B7791F", "Deferred with a reason and a condition for revisiting; not rejected."),
+      col("done", "Done", "#2F7A4F", "Research task completed or the idea delivered; not merely approved to build.", { isDone: true }),
+      col("cancelled", "Dropped", "#8B949E", "Decided not to pursue; preserve the evidence and decision.", { isCancelled: true }),
+    ]),
+    workflow: null,
+    disabledFeatures: ["git", "gates"],
+    terminalPreviewLines: 0,
+  },
+  {
     key: "ecosystem",
     label: "Ecosystem",
     forWhat: "Multi-repo products with coding agents: every feature, gates before production",
