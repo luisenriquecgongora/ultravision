@@ -229,10 +229,25 @@ input:focus, select:focus, textarea:focus, button:focus { outline: 2px solid var
   padding: 6px 12px 0;
   background: var(--tab-strip);
   border-bottom: 1px solid var(--border);
-  overflow-x: auto;
+  overflow: hidden;
   user-select: none;
   flex-shrink: 0;
 }
+.project-tab-group {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+.project-tab-group-none { flex: 1 1 0; }
+.project-tab-group-left, .project-tab-group-right { flex: 0 1 auto; max-width: 28%; }
+.project-tab-group-left { border-right: 1px solid var(--border-strong); padding-right: 4px; }
+.project-tab-group-right { border-left: 1px solid var(--border-strong); padding-left: 4px; }
+.project-tab-group .project-tab { flex-shrink: 0; }
+.project-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .project-tab {
   display: inline-flex;
   align-items: center;
