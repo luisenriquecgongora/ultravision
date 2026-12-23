@@ -2,6 +2,24 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { BOARD_FEATURES, BOARD_PRESETS, featureEnabled, findPreset, presetSummary, visibleDetailTabs } from "../src/boardPresets.ts";
 
+test("discovery keeps research tools and does not complete parked or approved ideas", () => {
+  const discovery = findPreset("discovery")!;
+  assert.equal(discovery.workflow, null);
+  for (const key of ["epics", "plan", "terminal", "screens", "board"] as const) {
+    assert.ok(featureEnabled(discovery, key), key);
+  }
+  for (const key of ["ready_to_build", "parked"]) {
+    const column = discovery.columns.find(c => c.key === key)!;
+    assert.ok(column);
+    assert.equal(column.isDone, false);
+    assert.equal(column.isCancelled, false);
+  }
+  // Applying to an existing board preserves all standard status keys.
+  for (const column of findPreset("ecosystem")!.columns) {
+    assert.ok(discovery.columns.some(c => c.key === column.key));
+  }
+});
+
 test("every preset has one done and one cancelled column, unique keys and positions", () => {
   for (const bp of BOARD_PRESETS) {
     const keys = bp.columns.map(c => c.key);
