@@ -1835,7 +1835,7 @@ export default function App() {
           >
             <span>🗑 Trash</span>
           </button>
-          {err && <div style={{marginTop:8, padding:8, border:"1px solid #E8B4AE", background:"#FDF1EF", color:"#8A1C13", borderRadius:4, fontSize:11}}>{err}</div>}
+          {err && <div style={{marginTop:8, padding:8, border:"1px solid var(--danger-line)", background:"var(--danger-bg)", color:"var(--danger-fg)", borderRadius:4, fontSize:11}}>{err}</div>}
           {showAiUsage && (
             <AiUsagePanel
               rows={aiUsageRows}
@@ -1946,12 +1946,12 @@ export default function App() {
                 </button>
               )}
               {epicFilter !== "all" && (
-                <span className="pill" style={{ borderColor: "#D6BCFA", color: "#6B46C1", display: "inline-flex", alignItems: "center", gap: 4 }}>
+                <span className="pill" style={{ borderColor: "var(--purple-line)", color: "var(--purple-fg)", display: "inline-flex", alignItems: "center", gap: 4 }}>
                   {epicFilter === "__standalone__" ? "Standalone" : `Epic: ${activeEpic?.id || epicFilter}`}
                   <button
                     type="button"
                     className="ghost"
-                    style={{ padding: "0 2px", fontSize: 11, lineHeight: 1, border: 0, color: "#6B46C1" }}
+                    style={{ padding: "0 2px", fontSize: 11, lineHeight: 1, border: 0, color: "var(--purple-fg)" }}
                     onClick={() => setEpicFilter("all")}
                     title="Clear epic filter"
                   >
@@ -2198,7 +2198,7 @@ export default function App() {
                   }}
                 >
                   {(() => {
-                    const title = <div className="card-title" title={t.title}>{t.kind === "epic" && <span className="badge" style={{marginRight:4,borderColor:"#7c3aed",color:"#7c3aed"}}>epic</span>}{t.kind === "proposal" && <span className="badge" title="Research proposal from an agent: accept it in the Research lab" style={{marginRight:4,borderColor:"#059669",color:"#059669"}}>🔬 proposal</span>}{t.title}</div>;
+                    const title = <div className="card-title" title={t.title}>{t.kind === "epic" && <span className="badge" style={{marginRight:4,borderColor:"var(--purple-fg)",color:"var(--purple-fg)"}}>epic</span>}{t.kind === "proposal" && <span className="badge" title="Research proposal from an agent: accept it in the Research lab" style={{marginRight:4,borderColor:"var(--ok-line)",color:"var(--ok-fg)"}}>🔬 proposal</span>}{t.title}</div>;
                     const thumb = feat("screens") ? cardThumbIds(t, cardScreens) : null;
                     if (!thumb) return title;
                     return (
@@ -2275,7 +2275,7 @@ export default function App() {
                         </span>
                       );
                     })()}
-                    {isOrphan && <span className="badge" style={{borderColor:"#F2C6C2",background:"#FFF1F0",color:"#B42318"}}>{t.status}</span>}
+                    {isOrphan && <span className="badge" style={{borderColor:"var(--danger-line)",background:"var(--danger-bg)",color:"var(--red)"}}>{t.status}</span>}
                   </div>
                   {(() => {
                     const chips = cardChips(seenActivity, t, { mode: appMode, plan: feat("plan"), screens: feat("screens") });
@@ -2291,14 +2291,14 @@ export default function App() {
                       </div>
                     );
                   })()}
-                  {t.claimedBy && <div className="card-meta"><span className="badge" style={{borderColor:"#F0C9B5",background:"#FFF4ED",color:"#9A3412"}}>claimed: {t.claimedBy}</span></div>}
+                  {t.claimedBy && <div className="card-meta"><span className="badge" style={{borderColor:"var(--orange-line)",background:"var(--orange-bg)",color:"var(--orange-fg)"}}>claimed: {t.claimedBy}</span></div>}
                   {feat("terminal") && t.preferredHarness && (
                     <div className="card-meta">
                       <span
                         className="badge"
                         style={t.preferredHarness === "emiliano" || t.preferredHarness === "local"
-                          ? { borderColor: "#99F6E4", background: "#F0FDFA", color: "#0F766E" }
-                          : { borderColor: "#C7D2FE", background: "#EEF2FF", color: "#3730A3" }}
+                          ? { borderColor: "var(--teal-line)", background: "var(--teal-bg)", color: "var(--teal-fg)" }
+                          : { borderColor: "var(--indigo-line)", background: "var(--indigo-bg)", color: "var(--indigo-fg)" }}
                         title="Assigned target harness / model for this ticket"
                       >
                         {t.preferredHarness === "emiliano" || t.preferredHarness === "local"
@@ -2344,8 +2344,8 @@ export default function App() {
                         <tr key={t.id} className={selectedId===t.id?"selected":""} onClick={() => selectTask(t.id)}>
                           <td className="mono">{t.id}</td>
                           <td>
-                            {t.kind === "epic" && <span className="badge" style={{marginRight:6,borderColor:"#7c3aed",color:"#7c3aed"}}>epic</span>}
-                            {t.kind === "proposal" && <span className="badge" style={{marginRight:6,borderColor:"#059669",color:"#059669"}}>🔬 proposal</span>}
+                            {t.kind === "epic" && <span className="badge" style={{marginRight:6,borderColor:"var(--purple-fg)",color:"var(--purple-fg)"}}>epic</span>}
+                            {t.kind === "proposal" && <span className="badge" style={{marginRight:6,borderColor:"var(--ok-line)",color:"var(--ok-fg)"}}>🔬 proposal</span>}
                             {t.parentId && <span className="mono muted" style={{marginRight:6}} title={`Part of ${t.parentId}`}>↳</span>}
                             {t.title}
                             {(() => { const pr = epicProgress(t); return pr ? <span className="badge" style={{marginLeft:6}} title="children done">{pr.done}/{pr.total}</span> : null; })()}
@@ -2416,7 +2416,7 @@ export default function App() {
                               </button>
                               {lane.epic ? (
                                 <>
-                                  <span className="badge" style={{ borderColor: "#7c3aed", color: "#7c3aed" }}>epic</span>
+                                  <span className="badge" style={{ borderColor: "var(--purple-fg)", color: "var(--purple-fg)" }}>epic</span>
                                   <button
                                     type="button"
                                     className="ghost mono"
@@ -2641,7 +2641,7 @@ export default function App() {
                       <span style={{display:"flex",alignItems:"center",gap:6}}>
                         <span
                           className="count"
-                          style={(!isOrphan && (smap[status]?.wipLimit||0)>0 && items.length>(smap[status]?.wipLimit||0))?{color:"#B42318",fontWeight:700}:{}}
+                          style={(!isOrphan && (smap[status]?.wipLimit||0)>0 && items.length>(smap[status]?.wipLimit||0))?{color:"var(--red)",fontWeight:700}:{}}
                         >
                           {items.length}{(!isOrphan && (smap[status]?.wipLimit||0)>0)?`/${smap[status]?.wipLimit}`:""}
                         </span>
@@ -2889,23 +2889,23 @@ export default function App() {
                   {pendingGates.map(ap => (
                     <div key={ap.id} className="decision-pack">
                       <div style={{display:"flex", justifyContent:"space-between", alignItems:"center", gap:6}}>
-                        <span style={{fontWeight:700, fontSize:12, color:"#92400E"}}>⏳ Human Confirmation Gate</span>
-                        <span className="mono" style={{fontSize:10, color:"#92400E"}}>{ap.id}</span>
+                        <span style={{fontWeight:700, fontSize:12, color:"var(--warn-fg)"}}>⏳ Human Confirmation Gate</span>
+                        <span className="mono" style={{fontSize:10, color:"var(--warn-fg)"}}>{ap.id}</span>
                       </div>
-                      <div style={{fontSize:11, color:"#78350F", display:"flex", flexWrap:"wrap", gap:6}}>
-                        <span className="pill" style={{borderColor:"#F59E0B", background:"#FFF", color:"#92400E"}}>{ap.gateKey}</span>
-                        {ap.targetBranch && <span className="pill" style={{borderColor:"#F59E0B", background:"#FFF", color:"#92400E"}}>branch: {ap.targetBranch}</span>}
-                        {ap.commitSha && <span className="pill" style={{borderColor:"#F59E0B", background:"#FFF", color:"#92400E"}}>sha: {ap.commitSha}</span>}
+                      <div style={{fontSize:11, color:"var(--warn-fg)", display:"flex", flexWrap:"wrap", gap:6}}>
+                        <span className="pill" style={{borderColor:"var(--warn-line)", background:"var(--panel)", color:"var(--warn-fg)"}}>{ap.gateKey}</span>
+                        {ap.targetBranch && <span className="pill" style={{borderColor:"var(--warn-line)", background:"var(--panel)", color:"var(--warn-fg)"}}>branch: {ap.targetBranch}</span>}
+                        {ap.commitSha && <span className="pill" style={{borderColor:"var(--warn-line)", background:"var(--panel)", color:"var(--warn-fg)"}}>sha: {ap.commitSha}</span>}
                       </div>
-                      {ap.summary && <div style={{fontSize:12, color:"#451A03", whiteSpace:"pre-wrap"}}>{ap.summary}</div>}
+                      {ap.summary && <div style={{fontSize:12, color:"var(--warn-fg)", whiteSpace:"pre-wrap"}}>{ap.summary}</div>}
                       {ap.diffStat && (
-                        <pre className="mono" style={{margin:0, padding:"6px 8px", fontSize:10, background:"#FFFFFF", border:"1px solid #FDE68A", borderRadius:5, maxHeight:110, overflow:"auto", whiteSpace:"pre-wrap"}}>{ap.diffStat}</pre>
+                        <pre className="mono" style={{margin:0, padding:"6px 8px", fontSize:10, background:"var(--panel)", border:"1px solid var(--warn-line)", borderRadius:5, maxHeight:110, overflow:"auto", whiteSpace:"pre-wrap"}}>{ap.diffStat}</pre>
                       )}
                       <input
                         value={decisionNote}
                         onChange={e => setDecisionNote(e.target.value)}
                         placeholder="Optional approval / feedback note..."
-                        style={{fontSize:11, background:"#FFFFFF", borderColor:"#F59E0B"}}
+                        style={{fontSize:11, background:"var(--panel)", borderColor:"var(--warn-line)"}}
                       />
                       <div style={{display:"flex", gap:6}}>
                         <button
@@ -2924,7 +2924,7 @@ export default function App() {
                         <button
                           type="button"
                           className="ghost"
-                          style={{color:"var(--red)", borderColor:"#E8B4AE", background:"#FFFFFF", fontSize:12}}
+                          style={{color:"var(--red)", borderColor:"var(--danger-line)", background:"var(--panel)", fontSize:12}}
                           onClick={async () => {
                             await api.decideTaskApproval(ap.id, "rejected", decisionNote);
                             setDecisionNote("");
@@ -2938,7 +2938,7 @@ export default function App() {
                     </div>
                   ))}
                   {showRequestGate && (
-                    <div style={{padding:"8px 10px", border:"1px solid var(--border)", borderRadius:6, background:"#FBFAF7", display:"grid", gap:6}}>
+                    <div style={{padding:"8px 10px", border:"1px solid var(--border)", borderRadius:6, background:"var(--surface)", display:"grid", gap:6}}>
                       <div style={{fontSize:11, fontWeight:600}}>Create Manual Approval Checkpoint</div>
                       <input
                         className="mono"
@@ -3090,7 +3090,7 @@ export default function App() {
                 {showCopyPreview && <div className="field">
                   <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:2}}>
                     <label>{copyMode === "continuation" ? "Continuation prompt preview" : "Copy preview"}</label>
-                    <span className="pill" style={{fontSize:9,color:"#137333",borderColor:"#CEEAD6",background:"#E6F4EA",fontWeight:600}}>● Live Synced</span>
+                    <span className="pill" style={{fontSize:9,color:"var(--ok-fg)",borderColor:"var(--ok-line)",background:"var(--ok-bg)",fontWeight:600}}>● Live Synced</span>
                   </div>
                   <textarea rows={copyMode === "continuation" ? 9 : 6} readOnly className="mono" value={taskRef(selected, copyMode)} style={{fontSize:11, whiteSpace:"pre-wrap"}} />
                 </div>}
@@ -4303,7 +4303,7 @@ export default function App() {
               <div style={{display:"flex", alignItems:"center", gap:8, flexWrap:"wrap"}}>
                 <strong style={{fontSize:14}}>Move Tickets to New Columns</strong>
                 <span className="pill">{pendingMigration.projectName}</span>
-                <span className="pill" style={{color:"#9A3412", borderColor:"#F0C9B5", background:"#FFF4ED", fontWeight:600}}>
+                <span className="pill" style={{color:"var(--orange-fg)", borderColor:"var(--orange-line)", background:"var(--orange-bg)", fontWeight:600}}>
                   {totalTicketsInView} ticket{totalTicketsInView === 1 ? "" : "s"} in {pendingMigration.items.length} column{pendingMigration.items.length === 1 ? "" : "s"}
                 </span>
               </div>
@@ -4527,7 +4527,7 @@ ${path}`)) return; await api.removeProjectPath(p.id,path); await refresh(); }}>R
               <div style={{display:"flex", alignItems:"center", gap:8}}>
                 <strong style={{fontSize:15}}>Configure Project</strong>
                 <span className="pill">{projects.find(p=>p.id===configProjectId)?.name || "Project"}</span>
-                <span className="pill" style={{color:"var(--accent)", borderColor:"#E59F7B", background:"#FFF6F0", fontWeight:600}}>{previewPrefix}-*</span>
+                <span className="pill" style={{color:"var(--accent)", borderColor:"var(--orange-line)", background:"var(--surface-selected)", fontWeight:600}}>{previewPrefix}-*</span>
               </div>
               <button className="ghost" style={{fontSize:14, padding:"2px 8px", lineHeight:1}} onClick={()=>setShowProjectConfig(false)}>×</button>
             </div>
@@ -4779,7 +4779,7 @@ ${path}`)) return; await api.removeProjectPath(p.id,path); await refresh(); }}>R
                 </div>
               </div>
 
-              <div style={{padding:"10px 12px", background:"#FBFAF7", border:"1px solid var(--border)", borderRadius:6, display:"flex", justifyContent:"space-between", alignItems:"center"}}>
+              <div style={{padding:"10px 12px", background:"var(--surface)", border:"1px solid var(--border)", borderRadius:6, display:"flex", justifyContent:"space-between", alignItems:"center"}}>
                 <div>
                   <div style={{fontWeight:600, fontSize:12}}>Board Columns &amp; Statuses</div>
                   <div className="muted" style={{fontSize:11}}>Configure Kanban columns, WIP limits, and stage labels for this project.</div>
@@ -4902,7 +4902,7 @@ ${path}`)) return; await api.removeProjectPath(p.id,path); await refresh(); }}>R
                 <strong style={{fontSize:14}}>Mass Add &amp; Import Tickets</strong>
                 <span className="pill">{targetProj?.name || "Project"}</span>
                 {bulkRawText.trim() && (
-                  <span className="pill" style={{color:"var(--blue)", borderColor:"#C9D7EA", background:"#F3F7FC", fontWeight:600}}>
+                  <span className="pill" style={{color:"var(--blue)", borderColor:"var(--info-line)", background:"var(--info-bg)", fontWeight:600}}>
                     Detected: {bulkDetectedFormat === "list" ? "Markdown / List" : bulkDetectedFormat.toUpperCase()}
                   </span>
                 )}
@@ -5004,7 +5004,7 @@ ${path}`)) return; await api.removeProjectPath(p.id,path); await refresh(); }}>R
                   placeholder={"- [ ] [P1] Implement feature X\n  - Sub-detail goes into description\n  - AC: Acceptance criteria\n- [ ] Fix bug Y\n\nOr paste CSV / spreadsheet rows / JSON array directly..."}
                 />
                 {bulkParseError && (
-                  <div style={{marginTop:6, padding:"5px 8px", borderRadius:5, background:"#FDF1EF", border:"1px solid #E8B4AE", color:"#8A1C13", fontSize:11}}>
+                  <div style={{marginTop:6, padding:"5px 8px", borderRadius:5, background:"var(--danger-bg)", border:"1px solid var(--danger-line)", color:"var(--danger-fg)", fontSize:11}}>
                     {bulkParseError}
                   </div>
                 )}
@@ -5016,8 +5016,8 @@ ${path}`)) return; await api.removeProjectPath(p.id,path); await refresh(); }}>R
                         key={i}
                         className="pill"
                         style={m.field
-                          ? {fontSize:10, color:"#137333", borderColor:"#B7DFC2", background:"#E6F4EA"}
-                          : {fontSize:10, color:"#92400E", borderColor:"#F59E0B", background:"#FEF3C7"}}
+                          ? {fontSize:10, color:"var(--ok-fg)", borderColor:"var(--ok-line)", background:"var(--ok-bg)"}
+                          : {fontSize:10, color:"var(--warn-fg)", borderColor:"var(--warn-line)", background:"var(--warn-bg)"}}
                       >
                         {m.header || `col${i + 1}`} → {m.field || "ignored"}
                       </span>
@@ -5086,16 +5086,16 @@ ${path}`)) return; await api.removeProjectPath(p.id,path); await refresh(); }}>R
               <div style={{display:"flex", justifyContent:"space-between", alignItems:"center", gap:8, flexWrap:"wrap"}}>
                 <div style={{display:"flex", alignItems:"center", gap:6, flexWrap:"wrap"}}>
                   <strong style={{fontSize:12}}>Staging Preview</strong>
-                  <span className="pill" style={{color:"#137333", borderColor:"#B7DFC2", background:"#E6F4EA", fontWeight:600}}>
+                  <span className="pill" style={{color:"var(--ok-fg)", borderColor:"var(--ok-line)", background:"var(--ok-bg)", fontWeight:600}}>
                     {selectedValidRows.length} ready
                   </span>
                   {evalSummary.duplicateCount > 0 && (
-                    <span className="pill" style={{color:"#92400E", borderColor:"#F59E0B", background:"#FEF3C7", fontWeight:600}}>
+                    <span className="pill" style={{color:"var(--warn-fg)", borderColor:"var(--warn-line)", background:"var(--warn-bg)", fontWeight:600}}>
                       {evalSummary.duplicateCount} duplicate{evalSummary.duplicateCount === 1 ? "" : "s"}
                     </span>
                   )}
                   {evalSummary.invalidCount > 0 && (
-                    <span className="pill" style={{color:"#8A1C13", borderColor:"#E8B4AE", background:"#FDF1EF", fontWeight:600}}>
+                    <span className="pill" style={{color:"var(--danger-fg)", borderColor:"var(--danger-line)", background:"var(--danger-bg)", fontWeight:600}}>
                       {evalSummary.invalidCount} invalid
                     </span>
                   )}
@@ -5200,7 +5200,7 @@ ${path}`)) return; await api.removeProjectPath(p.id,path); await refresh(); }}>R
                                 )}
                               </div>
                               {isExpanded && (
-                                <div style={{display:"grid", gap:6, marginTop:6, padding:8, background:"#FAF8F4", border:"1px solid var(--border)", borderRadius:5}}>
+                                <div style={{display:"grid", gap:6, marginTop:6, padding:8, background:"var(--surface)", border:"1px solid var(--border)", borderRadius:5}}>
                                   <div className="field">
                                     <label>Description</label>
                                     <textarea
