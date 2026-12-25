@@ -53,6 +53,7 @@ import { ResearchPanel } from "./ResearchPanel";
 import { TrashPanel } from "./TrashPanel";
 import { boardAfterClosing, openBoards } from "./closedBoards";
 import { CloseBoardDialog, OpenBoardDialog, ReopenBoardDialog } from "./BoardDialogs";
+import { UpdateButton } from "./UpdateButton";
 import { TerminalsView } from "./TerminalsView";
 import { visibleTerminalCount } from "./terminalsOverview";
 import { SHOW_UNDERGROUND_KEY, shownProjects, undergroundCount } from "./underground";
@@ -1748,6 +1749,7 @@ export default function App() {
         {devChrome && <button className="ghost" onClick={() => setShowProjectPaths(true)}>Paths</button>}
         <button className="ghost" onClick={() => openBulkAdd()} title="Mass add or import tickets from list, Markdown, CSV, or JSON">+ Bulk</button>
         <button className="primary" onClick={() => setShowNewTask(true)}>+ Task</button>
+        <UpdateButton />
         <div className="seg-toggle workspace-toggle" role="group" aria-label="Workspace view">
           <button type="button" className={workspaceView === "boards" ? "active" : ""} title="Boards and the Priority Board's goals" onClick={() => { setWorkspaceView("boards"); setAllProjectsMode(false); }}>▦ Boards</button>
           <button type="button" className={workspaceView === "calendar" ? "active" : ""} title="Program calendar: periods with their goals and tickets" onClick={() => { setWorkspaceView("calendar"); refreshPriorityBoard(); }}>📅 Calendar</button>
