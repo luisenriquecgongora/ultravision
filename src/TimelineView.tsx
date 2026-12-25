@@ -18,11 +18,14 @@ import {
   visibleRangeLabel,
   xToDate,
 } from "./timelineState";
+import { openPeriods } from "./closedBoards";
 
 interface Props {
   goals: PriorityGoal[];
   tasks: Task[];
   projects: Project[];
+  /** Closed boards: their periods are left out. */
+  closedIds: ReadonlySet<string>;
   selectedProjectId: string;
   onSelectProject: (projectId: string) => void;
   onOpenTask: (taskId: string) => void;
@@ -37,12 +40,14 @@ export default function TimelineView({
   goals,
   tasks,
   projects,
+  closedIds,
   selectedProjectId,
   onSelectProject,
   onOpenTask,
 }: Props) {
   const today = isoDay(new Date());
-  const [periods, setPeriods] = useState<PlanPeriod[]>([]);
+  const [allPeriods, setPeriods] = useState<PlanPeriod[]>([]);
+  const periods = useMemo(() => openPeriods(allPeriods, closedIds), [allPeriods, closedIds]);
   const [zoom, setZoom] = useState<TimelineZoom>("quarter");
   const [span, setSpan] = useState<TimelineSpan>(() => computeInitialSpan(today, []));
   const [selectedId, setSelectedId] = useState<string | null>(null);

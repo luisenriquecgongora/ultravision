@@ -4,11 +4,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "./api";
 import type { PeriodInput, PlanPeriod, PriorityGoal, Project, Task } from "./types";
 import { ALL_PROJECTS_TAB, PERIOD_COLORS, addDays, isoDay, monthWeeks, parseDay, periodPhase, periodProgress, periodWhen, periodsForProject, weekBars } from "./calendarState";
+import { openPeriods } from "./closedBoards";
 
 interface Props {
   goals: PriorityGoal[];
   tasks: Task[];
   projects: Project[];
+  /** Closed boards: their periods are left out. */
+  closedIds: ReadonlySet<string>;
   selectedProjectId?: string;
   onOpenTask: (taskId: string) => void;
 }
@@ -19,7 +22,7 @@ const LANE_H = 20;
 
 type Draft = PeriodInput & { id?: string };
 
-export default function CalendarView({ goals, tasks, projects, selectedProjectId = ALL_PROJECTS_TAB, onOpenTask }: Props) {
+export default function CalendarView({ goals, tasks, projects, closedIds, selectedProjectId = ALL_PROJECTS_TAB, onOpenTask }: Props) {
   const today = isoDay(new Date());
   const [allPeriods, setAllPeriods] = useState<PlanPeriod[]>([]);
   const [month, setMonth] = useState(() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() }; });
@@ -31,8 +34,8 @@ export default function CalendarView({ goals, tasks, projects, selectedProjectId
 
   const isGlobal = !selectedProjectId || selectedProjectId === ALL_PROJECTS_TAB;
   const periods = useMemo(
-    () => periodsForProject(allPeriods, tasks, selectedProjectId),
-    [allPeriods, tasks, selectedProjectId],
+    () => periodsForProject(openPeriods(allPeriods, closedIds), tasks, selectedProjectId),
+    [allPeriods, closedIds, tasks, selectedProjectId],
   );
 
   const load = useCallback(() => api.listPeriods().then(setAllPeriods).catch(e => setErr(String(e?.message || e))), []);
