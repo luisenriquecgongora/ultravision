@@ -54,6 +54,9 @@ import { TrashPanel } from "./TrashPanel";
 import { boardAfterClosing, openBoards } from "./closedBoards";
 import { CloseBoardDialog, OpenBoardDialog, ReopenBoardDialog } from "./BoardDialogs";
 import { UpdateButton } from "./UpdateButton";
+import { TopbarMenu } from "./TopbarMenu";
+import { activeFilterCount } from "./topbarFilters";
+import { matchWindowTheme } from "./windowTheme";
 import { TerminalsView } from "./TerminalsView";
 import { visibleTerminalCount } from "./terminalsOverview";
 import { SHOW_UNDERGROUND_KEY, shownProjects, undergroundCount } from "./underground";
@@ -371,6 +374,7 @@ export default function App() {
   useEffect(() => {
     writeLocal(THEME_KEY, themePref);
     applyTheme(resolvedTheme, document, livePhase);
+    matchWindowTheme(themePref, resolvedTheme);
   }, [themePref, resolvedTheme, livePhase]);
   const [showHistoryDetail, setShowHistoryDetail] = useState(false);
   const [detailTab, setDetailTab] = useState<DetailTab>("details");
@@ -628,6 +632,7 @@ export default function App() {
   const devChrome = showsDevChrome(appMode);
   const feat = (k: BoardFeature) => featureEnabled(boardView, k);
   // The Terminals view covers every board, so one board's switched-off terminals do not hide it.
+  const filtersOn = activeFilterCount(repoFilter, agentFilter, epicFilter);
   const terminalsEnabled = projects.some(p => featureEnabled(withAppMode(p, appMode), "terminal"));
   useEffect(() => {
     if (!devChrome && repoFilter !== "all") setRepoFilter("all");
@@ -1714,40 +1719,53 @@ export default function App() {
           ))}
         </div>
         <div className="search"><input placeholder={modeCopy(appMode).searchPlaceholder} value={q} onChange={e => setQ(e.target.value)} /></div>
-        {devChrome && (
-        <select value={repoFilter} onChange={e => setRepoFilter(e.target.value)}>
-          <option value="all">All repos</option>
-          {repos.map(r => <option key={r} value={r}>{relRepo(r)}</option>)}
-        </select>
+        {(devChrome || feat("terminal") || epicSummaries.length > 0 || filtersOn > 0) && (
+          <TopbarMenu label={filtersOn ? `Filters (${filtersOn})` : "Filters"} title="Filter tickets by repo, agent or epic" highlighted={filtersOn > 0}>
+            {devChrome && (
+              <label>Repo
+                <select value={repoFilter} onChange={e => setRepoFilter(e.target.value)}>
+                  <option value="all">All repos</option>
+                  {repos.map(r => <option key={r} value={r}>{relRepo(r)}</option>)}
+                </select>
+              </label>
+            )}
+            {feat("terminal") && (
+              <label>Agent
+              <select
+                value={agentFilter}
+                aria-label="Filter by recommended agent"
+                title="Filter tickets by recommended agent (e.g. local tickets for Emiliano)"
+                onChange={e => setAgentFilter(e.target.value as AgentFilter)}
+              >
+                {AGENT_FILTER_OPTIONS.map(opt => (
+                  <option key={opt.key} value={opt.key}>
+                    {opt.label}{opt.key !== "all" && boardAgentCounts[opt.key] ? ` (${boardAgentCounts[opt.key]})` : ""}
+                  </option>
+                ))}
+              </select>
+              </label>
+            )}
+            {(epicSummaries.length > 0 || epicFilter !== "all") && (
+              <label>Epic
+              <select value={epicFilter} onChange={e => setEpicFilter(e.target.value)} title="Filter by epic">
+                <option value="all">All epics</option>
+                <option value="__standalone__">Standalone tasks</option>
+                {epicSummaries.map(s => (
+                  <option key={s.epic.id} value={s.epic.id}>
+                    {s.epic.id} · {s.epic.title.slice(0, 28)}{s.epic.title.length > 28 ? "…" : ""}
+                  </option>
+                ))}
+              </select>
+              </label>
+            )}
+            {filtersOn > 0 && <button type="button" className="ghost" onClick={() => { setRepoFilter("all"); setAgentFilter("all"); setEpicFilter("all"); }}>Clear filters</button>}
+          </TopbarMenu>
         )}
-        {feat("terminal") && (
-          <select
-            value={agentFilter}
-            aria-label="Filter by recommended agent"
-            title="Filter tickets by recommended agent (e.g. local tickets for Emiliano)"
-            onChange={e => setAgentFilter(e.target.value as AgentFilter)}
-          >
-            {AGENT_FILTER_OPTIONS.map(opt => (
-              <option key={opt.key} value={opt.key}>
-                {opt.label}{opt.key !== "all" && boardAgentCounts[opt.key] ? ` (${boardAgentCounts[opt.key]})` : ""}
-              </option>
-            ))}
-          </select>
-        )}
-        {(epicSummaries.length > 0 || epicFilter !== "all") && (
-          <select value={epicFilter} onChange={e => setEpicFilter(e.target.value)} title="Filter by epic">
-            <option value="all">All epics</option>
-            <option value="__standalone__">Standalone tasks</option>
-            {epicSummaries.map(s => (
-              <option key={s.epic.id} value={s.epic.id}>
-                {s.epic.id} · {s.epic.title.slice(0, 28)}{s.epic.title.length > 28 ? "…" : ""}
-              </option>
-            ))}
-          </select>
-        )}
-        <button className="ghost" onClick={() => openBoardSettings()} title="Configure board columns & workflow">⚙ Settings</button>
-        {devChrome && <button className="ghost" onClick={() => setShowProjectPaths(true)}>Paths</button>}
-        <button className="ghost" onClick={() => openBulkAdd()} title="Mass add or import tickets from list, Markdown, CSV, or JSON">+ Bulk</button>
+        <TopbarMenu label="More" title="Board settings, folders and bulk import" closeOnPick>
+          <button type="button" className="ghost" onClick={() => openBoardSettings()} title="Configure board columns & workflow">⚙ Board settings</button>
+          {devChrome && <button type="button" className="ghost" onClick={() => setShowProjectPaths(true)} title="Folders and repositories of this board">📁 Board folders</button>}
+          <button type="button" className="ghost" onClick={() => openBulkAdd()} title="Mass add or import tickets from list, Markdown, CSV, or JSON">+ Add tickets in bulk</button>
+        </TopbarMenu>
         <button className="primary" onClick={() => setShowNewTask(true)}>+ Task</button>
         <UpdateButton />
         <div className="seg-toggle workspace-toggle" role="group" aria-label="Workspace view">
