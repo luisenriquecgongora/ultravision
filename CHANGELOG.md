@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.28.0](https://github.com/luisenriquecgongora/ultravision/compare/v0.27.1...v0.28.0) (2026-12-25)
+
+
+### Features
+
+* **ui:** list Workbench terminals on the right ([06873aa](https://github.com/luisenriquecgongora/ultravision/commit/06873aacd6f9c40f967a7634351dd536d8c511fe))
+* **ui:** list Workbench terminals on the right ([d38271d](https://github.com/luisenriquecgongora/ultravision/commit/d38271dedf8cf4ffafcca46c2e0a1ffaf7e3da67))
+
 ## [0.27.1](https://github.com/luisenriquecgongora/ultravision/compare/v0.27.0...v0.27.1) (2026-12-25)
 
 
