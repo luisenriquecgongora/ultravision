@@ -763,6 +763,11 @@ async fn board_activity(project_id: String, limit: Option<i64>) -> Result<Vec<db
 }
 
 #[tauri::command]
+async fn board_signals(seen: std::collections::HashMap<String, i64>, terminal_ids: Vec<String>) -> Result<db::BoardSignals, ApiError> {
+    run_blocking(move || db::board_signals(&seen, &terminal_ids).map_err(Into::into)).await
+}
+
+#[tauri::command]
 async fn merge_tasks(keep_id: String, ids: Vec<String>) -> Result<Option<db::MergeResult>, ApiError> {
     run_blocking(move || db::merge_tasks(&keep_id, &ids, "user", "ui").map_err(Into::into)).await
 }
@@ -1027,6 +1032,7 @@ fn main() {
             merge_tasks,
             ticket_prs,
             board_activity,
+            board_signals,
             save_task_screen_thumb,
             read_task_board,
             save_task_board,

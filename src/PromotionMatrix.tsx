@@ -192,7 +192,7 @@ export function PromotionMatrix({ projectId, tasks, query, statusMeta, onOpen }:
                 const env = s.replace(/^deployed:/, "");
                 const live = matrix.deployments.filter(d => d.environment === env);
                 const tip = live.map(d => `${d.repo}: ${d.commitSha.slice(0, 8)} · ${fmtDay(d.deployedAt)} · ${d.source}`).join("\n") || "no deployments";
-                return <th key={s} style={{ ...TDC, color: "#dc2626" }} title={`Deployed (${env}), latest per repo:\n${tip}`}>🚀 {env}</th>;
+                return <th key={s} style={{ ...TDC, color: "var(--red)" }} title={`Deployed (${env}), latest per repo:\n${tip}`}>🚀 {env}</th>;
               })}
               <th style={TD}>Last commit</th>
             </tr>

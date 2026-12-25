@@ -111,7 +111,7 @@ export function CommitGraph({ projectId, onOpen }: { projectId: string; onOpen: 
       </div>
       {error && <div style={{ fontSize: 12, color: "var(--red)", marginBottom: 6 }}>{error}</div>}
       {markFor && graph && (
-        <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", fontSize: 12, marginBottom: 8, padding: 6, border: "1px solid #dc2626", borderRadius: "var(--radius)" }}>
+        <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", fontSize: 12, marginBottom: 8, padding: 6, border: "1px solid var(--danger-line)", borderRadius: "var(--radius)" }}>
           <span>🚀 Mark <span className="mono">{graph.repo} {markFor.short}</span> as deployed to</span>
           <input value={markEnv} onChange={e => setMarkEnv(e.target.value)} style={{ width: 90 }} list="jef-envs" />
           <datalist id="jef-envs"><option value="prod" /><option value="staging" /></datalist>
@@ -156,14 +156,14 @@ export function CommitGraph({ projectId, onOpen }: { projectId: string; onOpen: 
                   const sc = stageColor.get(r);
                   const tick = !sc && c.tickets.some(t => r.toUpperCase().includes(t));
                   return (
-                    <span key={r} className="pill" style={{ flex: "none", fontSize: 10, ...(sc ? { borderColor: sc, color: sc, fontWeight: 700 } : tick ? { borderColor: "#7c3aed", color: "#7c3aed" } : {}) }}>{r}</span>
+                    <span key={r} className="pill" style={{ flex: "none", fontSize: 10, ...(sc ? { borderColor: sc, color: sc, fontWeight: 700 } : tick ? { borderColor: "var(--purple-fg)", color: "var(--purple-fg)" } : {}) }}>{r}</span>
                   );
                 })}
                 {c.tickets.map(t => (
                   <button
                     key={t}
                     className="badge mono"
-                    style={{ flex: "none", cursor: byId.has(t) ? "pointer" : "default", fontSize: 10, ...(lit.has(t) ? { borderColor: "#7c3aed", color: "#7c3aed" } : {}) }}
+                    style={{ flex: "none", cursor: byId.has(t) ? "pointer" : "default", fontSize: 10, ...(lit.has(t) ? { borderColor: "var(--purple-fg)", color: "var(--purple-fg)" } : {}) }}
                     title={byId.get(t)?.title || "Not on this board"}
                     onClick={() => byId.has(t) && onOpen(t)}
                   >{t}</button>
@@ -172,7 +172,7 @@ export function CommitGraph({ projectId, onOpen }: { projectId: string; onOpen: 
                   <span
                     key={k}
                     className="pill"
-                    style={{ flex: "none", fontSize: 10, borderColor: "#dc2626", color: "#dc2626", fontWeight: d.live ? 700 : 400, opacity: d.live ? 1 : 0.6 }}
+                    style={{ flex: "none", fontSize: 10, borderColor: "var(--danger-line)", color: "var(--red)", fontWeight: d.live ? 700 : 400, opacity: d.live ? 1 : 0.6 }}
                     title={`${d.live ? "Live in" : "Was deployed to"} ${d.env} · ${d.at} · ${d.source}`}
                   >🚀 {d.env}{d.live ? "" : ` ${fmtDay(d.at)}`}</span>
                 ))}

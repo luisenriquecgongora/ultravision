@@ -270,6 +270,61 @@ pub fn board_activity(project_id: &str, limit: i64) -> SqlResult<Vec<ActivityIte
     rows.collect()
 }
 
+/// What a board's tab needs to show without opening the board.
+#[derive(Debug, Serialize, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct BoardSignal {
+    pub project_id: String,
+    /// Gates waiting on a person, by the Inbox's rule: any pending gate on one of the board's tickets.
+    pub pending_gates: i64,
+    /// Feed events (see FEED_TYPES) newer than the mark the caller sent; 0 when it sent none.
+    pub new_updates: i64,
+}
+
+#[derive(Debug, Serialize, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct BoardSignals {
+    /// Newest event of all boards: the mark to store when a board is viewed.
+    pub latest_event: i64,
+    pub boards: Vec<BoardSignal>,
+    /// Board of each asked terminal ticket, column terminals included (`list_tasks` leaves those out).
+    pub terminal_boards: std::collections::BTreeMap<String, String>,
+}
+
+/// Signals for every board's tab. `seen` maps a board to the last event id seen on it;
+/// `terminal_ids` are the tickets with a running terminal.
+pub fn board_signals(seen: &std::collections::HashMap<String, i64>, terminal_ids: &[String]) -> SqlResult<BoardSignals> {
+    let conn = open()?;
+    // Read first: an event logged while the counts run stays newer than the mark.
+    let latest_event = conn.query_row("SELECT COALESCE(MAX(id),0) FROM task_events", [], |r| r.get(0))?;
+    let ids: Vec<String> = conn.prepare("SELECT id FROM projects ORDER BY position, id")?.query_map([], |r| r.get(0))?.collect::<SqlResult<_>>()?;
+    let mut gates = conn.prepare(&format!(
+        "SELECT COUNT(*) FROM task_approvals a JOIN tasks t ON t.id=a.task_id \
+         WHERE t.project_id=?1 AND a.status='pending' AND t.kind <> '{COLUMN_KIND}'"
+    ))?;
+    let mut updates = conn.prepare(&format!(
+        "SELECT COUNT(*) FROM task_events e JOIN tasks t ON t.id=e.task_id \
+         WHERE e.id>?2 AND t.project_id=?1 AND e.event_type IN ({FEED_TYPES}) AND e.harness NOT LIKE 'ui%'"
+    ))?;
+    let mut boards = Vec::with_capacity(ids.len());
+    for project_id in ids {
+        let pending_gates = gates.query_row(params![project_id], |r| r.get(0))?;
+        let new_updates = match seen.get(&project_id) {
+            Some(mark) => updates.query_row(params![project_id, mark], |r| r.get(0))?,
+            None => 0,
+        };
+        boards.push(BoardSignal { project_id, pending_gates, new_updates });
+    }
+    let mut owner = conn.prepare("SELECT project_id FROM tasks WHERE id=?1")?;
+    let mut terminal_boards = std::collections::BTreeMap::new();
+    for id in terminal_ids {
+        if let Some(project_id) = owner.query_row(params![id], |r| r.get(0)).optional()? {
+            terminal_boards.insert(id.clone(), project_id);
+        }
+    }
+    Ok(BoardSignals { latest_event, boards, terminal_boards })
+}
+
 /// A commit that reached an environment (e.g. prod) in one repo.
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -4314,6 +4369,36 @@ mod tests {
             assert!(get_task(&t.id).unwrap().is_some(), "the terminal can still open it");
             let listed = list_column_terminals(&p.id).unwrap();
             assert_eq!((listed.len(), listed[0].status_key.as_str(), listed[0].task_id.as_str()), (1, col.key.as_str(), t.id.as_str()));
+        });
+    }
+
+    #[test]
+    fn board_signals_cover_every_board_and_its_column_terminals() {
+        use std::collections::HashMap;
+        with_temp_db("board_signals", || {
+            let board = |name: &str| create_project(ProjectInput { name: name.into(), description: None, paths: None, ticket_prefix: None }).expect("project");
+            let (a, b) = (board("Signals A"), board("Signals B"));
+            let col = project_statuses(&open().unwrap(), &a.id).unwrap()[0].key.clone();
+            let column = column_ticket(&a.id, &col, "user").expect("column ticket");
+            let t = new_task("Gate", "task", "ready", None);
+            let conn = open().unwrap();
+            conn.execute("UPDATE tasks SET project_id=?1 WHERE id=?2", params![a.id, t.id]).unwrap();
+            let of = |s: &BoardSignals, id: &str| s.boards.iter().find(|x| x.project_id == id).cloned().expect("board listed");
+
+            let mark = board_signals(&HashMap::new(), &[]).unwrap().latest_event;
+            assert!(mark > 0);
+            log_event(&conn, &t.id, "note", None, None, "agent", "claude", "news").unwrap();
+            log_event(&conn, &t.id, "note", None, None, "user", "ui", "my own click").unwrap();
+            request_task_approval(&t.id, "merge_prod", "main", "ok?", "agent", "claude").unwrap();
+
+            let seen = HashMap::from([(a.id.clone(), mark), (b.id.clone(), mark)]);
+            let s = board_signals(&seen, &[t.id.clone(), column.id.clone(), "NOPE-1".into()]).unwrap();
+            assert_eq!((of(&s, &a.id).pending_gates, of(&s, &a.id).new_updates), (1, 2), "note + gate request, not the click");
+            assert_eq!((of(&s, &b.id).pending_gates, of(&s, &b.id).new_updates), (0, 0), "other board stays quiet");
+            assert_eq!(s.terminal_boards.len(), 2, "unknown ids are left out");
+            assert_eq!(s.terminal_boards.get(&column.id), Some(&a.id), "column terminals count for their board");
+            assert!(s.latest_event > mark);
+            assert_eq!(of(&board_signals(&HashMap::new(), &[]).unwrap(), &a.id).new_updates, 0, "no mark yet: nothing is new");
         });
     }
 

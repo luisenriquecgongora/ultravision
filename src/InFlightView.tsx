@@ -130,7 +130,7 @@ export function InFlightView({ projectId, tasks, query, statusMeta, onOpen }: {
           {moved.log.map(l => <span key={l} style={{ color: "var(--accent)" }}>▶ {l}</span>)}
         </div>
       )}
-      {error && <div style={{ color: "#B42318", fontSize: 12, marginBottom: 6 }}>{error}</div>}
+      {error && <div style={{ color: "var(--red)", fontSize: 12, marginBottom: 6 }}>{error}</div>}
       {matrix && matrix.environments.length === 0 && (
         <div className="muted" style={{ fontSize: 11, marginBottom: 6 }}>No deployments recorded, so there is no prod station: tickets fully in the last branch count as shipped.</div>
       )}
@@ -175,7 +175,7 @@ export function InFlightView({ projectId, tasks, query, statusMeta, onOpen }: {
                         onDoubleClick={() => r.task && onOpen(r.task.id)}
                         aria-expanded={isOpen}
                         title={`${where(c.station)} · click for details, double-click to open the ticket`}
-                        style={{ height: 68, boxSizing: "border-box", padding: "6px 9px", borderRadius: 8, border: `2px solid ${colors[c.station]}`, background: "var(--panel, #fff)", boxShadow: "0 1px 3px rgba(0,0,0,.14)", textAlign: "left", display: "flex", flexDirection: "column", gap: 2, width: "100%" }}
+                        style={{ height: 68, boxSizing: "border-box", padding: "6px 9px", borderRadius: 8, border: `2px solid ${colors[c.station]}`, background: "var(--panel)", boxShadow: "0 1px 3px rgba(0,0,0,.14)", textAlign: "left", display: "flex", flexDirection: "column", gap: 2, width: "100%" }}
                       >
                         <span style={{ display: "flex", justifyContent: "space-between", gap: 6, width: "100%", fontSize: 11 }}>
                           <span className="mono muted">{r.taskId}</span>
@@ -186,14 +186,14 @@ export function InFlightView({ projectId, tasks, query, statusMeta, onOpen }: {
                         </span>
                         <span className="muted" style={{ fontSize: 11 }}>{fmtDay(r.lastSeen)}</span>
                       </button>
-                      <span style={{ alignSelf: "flex-start", maxWidth: "100%", boxSizing: "border-box", fontSize: 11, fontWeight: 600, color: colors[c.station], border: `1px solid ${colors[c.station]}`, borderRadius: 10, padding: "0 8px", background: "var(--panel, #fff)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                      <span style={{ alignSelf: "flex-start", maxWidth: "100%", boxSizing: "border-box", fontSize: 11, fontWeight: 600, color: colors[c.station], border: `1px solid ${colors[c.station]}`, borderRadius: 10, padding: "0 8px", background: "var(--panel)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                         {tagOf(r, c)}
                       </span>
                     </div>
                   ))}
                 </div>
                 {isOpen && (
-                  <div style={{ background: "var(--panel, #fff)", borderBottom: "1px solid var(--border)", padding: "10px 14px", fontSize: 12 }}>
+                  <div style={{ background: "var(--panel)", borderBottom: "1px solid var(--border)", padding: "10px 14px", fontSize: 12 }}>
                     <div style={{ display: "flex", justifyContent: "space-between", gap: 8, marginBottom: 6 }}>
                       <span className="muted">
                         Where each part of <strong>{r.taskId}</strong> is:{" "}

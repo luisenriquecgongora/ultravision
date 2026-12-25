@@ -48,6 +48,9 @@ export const api = {
     invoke<{ byTask: Record<string, import("./cardSignals").PullRequest>; warnings: string[] }>("ticket_prs", { projectId, force }),
   /** The board's newest events made by agents, the CLI or the API, newest first. */
   boardActivity: (projectId: string, limit = 100) => invoke<import("./cardSignals").ActivityItem[]>("board_activity", { projectId, limit }),
+  /** Waiting gates and new updates of every board, and the board of each running terminal. */
+  boardSignals: (seen: Record<string, number>, terminalIds: string[]) =>
+    invoke<import("./boardSignals").BoardSignals>("board_signals", { seen, terminalIds }),
   /** Keeps one ticket and folds the others into it (they go to the cancelled column). */
   mergeTasks: (keepId: string, ids: string[]) =>
     invoke<{ kept: Task; merged: string[]; movedScreens: number; movedChildren: number; skippedChildren: string[] } | null>("merge_tasks", { keepId, ids }),

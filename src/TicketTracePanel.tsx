@@ -67,7 +67,7 @@ export function TicketTracePanel({ taskId }: { taskId: string }) {
                           className="badge"
                           title={s.gitRef ? `${s.gitRef}: ${s.commitCount} matching commit(s)` : `No ${s.stage} branch in this repo`}
                           style={s.present
-                            ? { color: "var(--green)", borderColor: "var(--green)", background: "#EEF7F1" }
+                            ? { color: "var(--green)", borderColor: "var(--green)", background: "var(--ok-bg)" }
                             : s.gitRef ? {} : { borderStyle: "dashed", opacity: 0.6 }}
                         >
                           {s.present ? "●" : "○"} {s.stage}{s.present ? ` ${s.commitCount}` : ""}
