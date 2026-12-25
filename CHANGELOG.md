@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.27.0](https://github.com/luisenriquecgongora/ultravision/compare/v0.26.0...v0.27.0) (2026-12-25)
+
+
+### Features
+
+* **ui:** add split layout helpers ([6633e5e](https://github.com/luisenriquecgongora/ultravision/commit/6633e5ec5d19192394f7a7bfe4cb523e9c810f4d))
+* **ui:** split Workbench terminals ([1d260ad](https://github.com/luisenriquecgongora/ultravision/commit/1d260adba9204d77ecc8b2c7269a0ed6e3f1d98e))
+* **ui:** split Workbench terminals ([7eb3290](https://github.com/luisenriquecgongora/ultravision/commit/7eb3290d6db6ac073126bb7e79705742b4ad0100))
+
 ## [0.26.0](https://github.com/luisenriquecgongora/ultravision/compare/v0.25.0...v0.26.0) (2026-12-25)
 
 
