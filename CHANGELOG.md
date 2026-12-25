@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.22.0](https://github.com/luisenriquecgongora/ultravision/compare/v0.21.0...v0.22.0) (2026-12-25)
+
+
+### Features
+
+* **db:** report signals for every board tab ([6180d79](https://github.com/luisenriquecgongora/ultravision/commit/6180d79bb4236870ac5a8a87583dd4981d2f74cf))
+* **ui:** show terminals and a dot on board tabs ([036f7d1](https://github.com/luisenriquecgongora/ultravision/commit/036f7d17a523e63f846f2fcd2d71f3debb43b698))
+* **ui:** terminal count and dot on board tabs, dark mode fixes ([a9c9ae4](https://github.com/luisenriquecgongora/ultravision/commit/a9c9ae4bb6448b44aa7507b3d6e95bc57f24dc1b))
+
+
+### Bug Fixes
+
+* **ui:** give cards and notices dark colors ([40352ba](https://github.com/luisenriquecgongora/ultravision/commit/40352baa5d88d2e935dcceb669521ed188792fc0))
+* **ui:** mark the selected board tab clearly ([b5d8177](https://github.com/luisenriquecgongora/ultravision/commit/b5d81771f9e419a61802f759125991d6a94faec3))
+* **ui:** use theme tones in board views ([87de465](https://github.com/luisenriquecgongora/ultravision/commit/87de465adc46eec505adb6f53ed58ee9cc8033be))
+
 ## [0.21.0](https://github.com/luisenriquecgongora/ultravision/compare/v0.20.0...v0.21.0) (2026-12-23)
 
 
