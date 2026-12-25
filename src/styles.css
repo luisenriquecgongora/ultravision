@@ -2776,17 +2776,20 @@ button.pr-chip:hover { filter: brightness(.95); text-decoration: underline; }
   background: #1E1E1E;
   overflow: hidden;
 }
-.wb-term-host {
-  position: absolute;
-  inset: 0;
-  padding: 4px 6px;
-  visibility: hidden;
-  pointer-events: none;
-}
-.wb-term-host.active {
-  visibility: visible;
-  pointer-events: auto;
-}
+/* Panes of a split (workbenchSplit.ts). Hidden groups keep their size, so their shells are not resized. */
+.wb-pane { position: absolute; visibility: hidden; pointer-events: none; }
+.wb-pane.visible { visibility: visible; pointer-events: auto; }
+.wb-pane.focused { box-shadow: inset 0 2px 0 var(--accent); }
+.wb-term-host { position: absolute; inset: 0; padding: 4px 6px; }
+.wb-divider { position: absolute; z-index: 2; touch-action: none; background: linear-gradient(#3E3E42, #3E3E42) center no-repeat; }
+.wb-divider.right { width: 7px; margin-left: -3px; background-size: 1px 100%; cursor: col-resize; }
+.wb-divider.down { height: 7px; margin-top: -3px; background-size: 100% 1px; cursor: row-resize; }
+.wb-divider:hover, .wb-divider:active { background-image: linear-gradient(var(--accent), var(--accent)); }
+.wb-divider.right:hover, .wb-divider.right:active { background-size: 3px 100%; }
+.wb-divider.down:hover, .wb-divider.down:active { background-size: 100% 3px; }
+.wb-tab-group { display: inline-flex; flex-shrink: 0; }
+.wb-tab-group.split { border: 1px solid #3E3E42; border-radius: 5px; }
+.wb-split-icon { width: 13px; height: 11px; vertical-align: -1px; fill: none; stroke: currentColor; }
 .wb-empty {
   margin: auto;
   display: flex;
