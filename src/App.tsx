@@ -517,6 +517,17 @@ export default function App() {
   const [dragOverCol, setDragOverCol] = useState<string | null>(null);
   /** Card a task is hovering over while dragging: an insertion line is drawn on that edge. */
   const [dragOverCard, setDragOverCard] = useState<{ id: string; side: "before" | "after" } | null>(null);
+  /** Only a dragged card or column marks where it would land; files, text and board tabs do not. */
+  const marksColumns = () => activeDragRef.current.type === "task" || activeDragRef.current.type === "col";
+  // A drag can end without telling the column under it: dropped elsewhere, cancelled, or its card redrawn
+  // meanwhile. Pointer events pause during a drag, so the first one after it means the drag is over.
+  useEffect(() => {
+    if (dragOverCol === null && dragOverCard === null) return;
+    const clear = () => { setDragOverCol(null); setDragOverCard(null); };
+    const ends = ["dragend", "drop", "pointermove", "pointerdown"];
+    ends.forEach(type => window.addEventListener(type, clear, true));
+    return () => ends.forEach(type => window.removeEventListener(type, clear, true));
+  }, [dragOverCol, dragOverCard]);
   /** Finished columns the person expanded with "Show all" (collapsed by default). */
   const [expandedDoneCols, setExpandedDoneCols] = useState<Record<string, boolean>>({});
   const [dragWorkflowRow, setDragWorkflowRow] = useState<number | null>(null);
@@ -2571,8 +2582,8 @@ export default function App() {
                                       key={status}
                                       className={`col ${dragOverCol === dropKey ? "drag-over" : ""}`}
                                       onDragOver={e => { if (!isOrphan) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } }}
-                                      onDragEnter={e => { if (!isOrphan) { e.preventDefault(); setDragOverCol(dropKey); } }}
-                                      onDragLeave={e => { if (e.currentTarget === e.target) setDragOverCol(null); }}
+                                      onDragEnter={e => { if (!isOrphan) { e.preventDefault(); if (marksColumns()) setDragOverCol(dropKey); } }}
+                                      onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOverCol(null); }}
                                       onDrop={async e => {
                                         e.preventDefault();
                                         setDragOverCol(null);
@@ -2611,7 +2622,7 @@ export default function App() {
                                       <div
                                         className="col-body"
                                         onDragOver={e => { if (!isOrphan) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } }}
-                                        onDragEnter={e => { if (!isOrphan) { e.preventDefault(); setDragOverCol(dropKey); } }}
+                                        onDragEnter={e => { if (!isOrphan) { e.preventDefault(); if (marksColumns()) setDragOverCol(dropKey); } }}
                                       >
                                         {items.map(t => renderCard(t, isOrphan))}
                                       </div>
@@ -2653,11 +2664,11 @@ export default function App() {
                     onDragEnter={e => {
                       if (!isOrphan) {
                         e.preventDefault();
-                        setDragOverCol(status);
+                        if (marksColumns()) setDragOverCol(status);
                       }
                     }}
                     onDragLeave={e => {
-                      if (e.currentTarget === e.target) {
+                      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
                         setDragOverCol(null);
                       }
                     }}
@@ -2814,7 +2825,7 @@ export default function App() {
                       onDragEnter={e => {
                         if (!isOrphan) {
                           e.preventDefault();
-                          setDragOverCol(status);
+                          if (marksColumns()) setDragOverCol(status);
                         }
                       }}
                     >
