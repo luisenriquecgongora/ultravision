@@ -8,9 +8,9 @@ import type { Project } from "./types";
 /** Saved per device: are Underground boards shown? */
 export const SHOW_UNDERGROUND_KEY = "jefecito.showUnderground";
 
-/** Boards to offer for navigation, in their saved order. */
-export function shownProjects<P extends Pick<Project, "id" | "hidden">>(projects: readonly P[], showUnderground: boolean, activeId: string | null): P[] {
-  return projects.filter(p => showUnderground || !p.hidden || p.id === activeId);
+/** Boards to offer for navigation, in their saved order; closed ones (closedBoards.ts) never. */
+export function shownProjects<P extends Pick<Project, "id" | "hidden" | "closed">>(projects: readonly P[], showUnderground: boolean, activeId: string | null): P[] {
+  return projects.filter(p => !p.closed && (showUnderground || !p.hidden || p.id === activeId));
 }
 
 /** How many boards are in the Underground. */

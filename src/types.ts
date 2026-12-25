@@ -17,6 +17,8 @@ export interface Project {
   name: string;
   /** Underground board: hidden from tabs, switcher and HQ tower until Underground is shown. */
   hidden?: boolean;
+  /** Closed board: put away until opened again from the File menu (closedBoards.ts). */
+  closed?: boolean;
   /** Research room: agents may file proposals (off by default). */
   curiosityEnabled?: boolean;
   /** Topics the Research room's agents look into, one per line. */

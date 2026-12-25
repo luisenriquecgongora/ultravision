@@ -151,7 +151,7 @@ export function searchImportableTickets(
   for (const task of allTasks) {
     if (pinnedTaskIds.has(task.id)) continue;
     const proj = projById.get(task.projectId);
-    if (isTaskFinished(task, proj)) continue;
+    if (proj?.closed || isTaskFinished(task, proj)) continue;
     const projectName = proj?.name || "Board";
     const statusLabel = proj?.statuses?.find(s => s.key === task.status)?.label || task.status;
     if (q) {

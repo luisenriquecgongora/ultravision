@@ -230,7 +230,14 @@ export function TerminalPanel({ task, onRunningChange, standalone = false, build
         setError(String(e?.message || e));
       });
 
-    const observer = new ResizeObserver(() => { try { fit.fit(); } catch { /* hidden */ } });
+    let visible = el.clientWidth > 0;
+    const observer = new ResizeObserver(() => {
+      try { fit.fit(); } catch { /* hidden */ }
+      const now = el.clientWidth > 0;
+      // While this one was hidden, another view of the same shell may have given it its own size.
+      if (now && !visible) api.terminalResize(taskId, term.cols, term.rows).catch(() => {});
+      visible = now;
+    });
     observer.observe(el);
 
     return () => {

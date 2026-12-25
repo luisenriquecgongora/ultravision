@@ -52,6 +52,8 @@ pub struct Project {
     pub board_preset: String,
     /// Underground board: left out of the tabs, switcher and HQ tower until "Underground" is shown.
     pub hidden: bool,
+    /// Closed board: put away until it is opened again. Nothing is deleted.
+    pub closed: bool,
     /// Curiosity switch (off by default): agents may file research proposals, nothing else.
     pub curiosity_enabled: bool,
     /// Topics the Research room's agents look into, one per line.
@@ -1016,6 +1018,7 @@ fn init(conn: &Connection) -> SqlResult<()> {
         ("disabled_features", "ALTER TABLE projects ADD COLUMN disabled_features TEXT NOT NULL DEFAULT ''"),
         ("board_preset", "ALTER TABLE projects ADD COLUMN board_preset TEXT NOT NULL DEFAULT ''"),
         ("hidden", "ALTER TABLE projects ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0"),
+        ("closed", "ALTER TABLE projects ADD COLUMN closed INTEGER NOT NULL DEFAULT 0"),
         ("curiosity_enabled", "ALTER TABLE projects ADD COLUMN curiosity_enabled INTEGER NOT NULL DEFAULT 0"),
         ("curiosity_topics", "ALTER TABLE projects ADD COLUMN curiosity_topics TEXT NOT NULL DEFAULT ''"),
         ("curiosity_budget", "ALTER TABLE projects ADD COLUMN curiosity_budget INTEGER NOT NULL DEFAULT 3"),
@@ -2993,6 +2996,7 @@ pub fn list_projects() -> SqlResult<Vec<Project>> {
         let disabled_features = parse_features(&r.get::<_, String>("disabled_features").unwrap_or_default());
         let board_preset = r.get::<_, String>("board_preset").unwrap_or_default();
         let hidden = r.get::<_, i64>("hidden").unwrap_or(0) != 0;
+        let closed = r.get::<_, i64>("closed").unwrap_or(0) != 0;
         let curiosity = (
             r.get::<_, i64>("curiosity_enabled").unwrap_or(0) != 0,
             r.get::<_, String>("curiosity_topics").unwrap_or_default(),
@@ -3006,7 +3010,7 @@ pub fn list_projects() -> SqlResult<Vec<Project>> {
             prefix,
             workflow_policy,
             workflow_mode,
-            (dev_branch, terminal_preview_lines, disabled_features, board_preset, hidden),
+            (dev_branch, terminal_preview_lines, disabled_features, board_preset, (hidden, closed)),
             (protected_branches, curiosity),
             r.get::<_, String>("created_at")?,
             r.get::<_, String>("updated_at")?,
@@ -3015,10 +3019,10 @@ pub fn list_projects() -> SqlResult<Vec<Project>> {
     })?;
     let mut out = vec![];
     for row in rows {
-        let (id,name,description,ticket_prefix,workflow_policy,workflow_mode,(dev_branch,terminal_preview_lines,disabled_features,board_preset,hidden),(protected_branches,(curiosity_enabled,curiosity_topics,curiosity_budget)),created_at,updated_at,last_opened_at) = row?;
+        let (id,name,description,ticket_prefix,workflow_policy,workflow_mode,(dev_branch,terminal_preview_lines,disabled_features,board_preset,(hidden,closed)),(protected_branches,(curiosity_enabled,curiosity_topics,curiosity_budget)),created_at,updated_at,last_opened_at) = row?;
         let (primary_path, paths) = project_paths(&conn, &id)?;
         let statuses = project_statuses(&conn, &id)?;
-        out.push(Project { id, name, description, ticket_prefix, workflow_policy, workflow_mode, dev_branch, terminal_preview_lines, disabled_features, board_preset, hidden, curiosity_enabled, curiosity_topics, curiosity_budget, protected_branches, created_at, updated_at, last_opened_at, primary_path, paths, statuses });
+        out.push(Project { id, name, description, ticket_prefix, workflow_policy, workflow_mode, dev_branch, terminal_preview_lines, disabled_features, board_preset, hidden, closed, curiosity_enabled, curiosity_topics, curiosity_budget, protected_branches, created_at, updated_at, last_opened_at, primary_path, paths, statuses });
     }
     Ok(out)
 }
@@ -3363,6 +3367,26 @@ pub fn accept_proposal(id: &str, actor: &str) -> SqlResult<Option<Task>> {
     get_task(id)
 }
 
+/// Closes a board (put away, nothing deleted) or opens it again. One board always stays open.
+pub fn set_project_closed(id: &str, closed: bool) -> Result<Option<Project>, String> {
+    let conn = open().map_err(|e| e.to_string())?;
+    if closed {
+        let others: i64 = conn
+            .query_row("SELECT COUNT(*) FROM projects WHERE closed=0 AND id<>?1", params![id], |r| r.get(0))
+            .map_err(|e| e.to_string())?;
+        if others == 0 {
+            return Err("This is the only open board. Open another one before closing it.".into());
+        }
+    }
+    let changed = conn
+        .execute("UPDATE projects SET closed=?1, updated_at=?2 WHERE id=?3", params![closed as i64, now(), id])
+        .map_err(|e| e.to_string())?;
+    if changed == 0 {
+        return Ok(None);
+    }
+    Ok(list_projects().map_err(|e| e.to_string())?.into_iter().find(|p| p.id == id))
+}
+
 /// Sends a board to the Underground (hidden) or brings it back up. Its tickets are untouched.
 pub fn set_project_hidden(id: &str, hidden: bool) -> SqlResult<Option<Project>> {
     let conn = open()?;
@@ -3595,7 +3619,8 @@ pub fn set_active_project(id: &str) -> SqlResult<Option<String>> {
     let exists: i64 = conn.query_row("SELECT COUNT(*) FROM projects WHERE id=?1", params![id], |r| r.get(0)).unwrap_or(0);
     if exists == 0 { return Ok(None); }
     let ts = now();
-    conn.execute("UPDATE projects SET last_opened_at=?1 WHERE id=?2", params![ts, id])?;
+    // Going to a closed board opens it again.
+    conn.execute("UPDATE projects SET last_opened_at=?1, closed=0 WHERE id=?2", params![ts, id])?;
     set_state(&conn, "active_project_id", id)?;
     Ok(Some(id.into()))
 }
@@ -4398,6 +4423,30 @@ mod tests {
             assert!(get_task(&t.id).unwrap().is_some(), "the terminal can still open it");
             let listed = list_column_terminals(&p.id).unwrap();
             assert_eq!((listed.len(), listed[0].status_key.as_str(), listed[0].task_id.as_str()), (1, col.key.as_str(), t.id.as_str()));
+        });
+    }
+
+    #[test]
+    fn closing_a_board_keeps_its_data_and_opening_brings_it_back() {
+        with_temp_db("closed_board", || {
+            let board = |name: &str| create_project(ProjectInput { name: name.into(), description: None, paths: None, ticket_prefix: None }).expect("project");
+            let (a, b) = (board("Stay"), board("Close me"));
+            assert!(!b.closed, "new boards are open");
+            let t = new_task("Kept", "task", "ready", None);
+            open().unwrap().execute("UPDATE tasks SET project_id=?1 WHERE id=?2", params![b.id, t.id]).unwrap();
+
+            assert!(set_project_closed(&b.id, true).expect("close").expect("exists").closed);
+            assert_eq!(list_tasks(None, None, None, Some(b.id.clone())).unwrap().len(), 1, "tickets stay");
+            assert!(list_projects().unwrap().iter().any(|p| p.id == b.id), "still listed, so it can be opened");
+            assert!(set_project_closed("PRJ-NOPE", true).unwrap().is_none());
+
+            for p in list_projects().unwrap().iter().filter(|p| !p.closed && p.id != a.id) {
+                set_project_closed(&p.id, true).expect("close the rest");
+            }
+            assert!(set_project_closed(&a.id, true).unwrap_err().contains("only open board"));
+
+            set_active_project(&b.id).unwrap();
+            assert!(!list_projects().unwrap().iter().find(|p| p.id == b.id).unwrap().closed, "going to a board opens it");
         });
     }
 

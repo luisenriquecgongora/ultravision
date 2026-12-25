@@ -4,9 +4,9 @@ import type { PlanPeriod, Project, Task } from "./types";
 
 export const WORKSPACE_VIEW_KEY = "jefecito.workspaceView";
 export const ALL_PROJECTS_TAB = "__all__";
-export type WorkspaceView = "boards" | "calendar" | "timeline";
+export type WorkspaceView = "boards" | "calendar" | "timeline" | "terminals";
 export const parseWorkspaceView = (v: string | null): WorkspaceView =>
-  v === "calendar" ? "calendar" : v === "timeline" ? "timeline" : "boards";
+  v === "calendar" || v === "timeline" || v === "terminals" ? v : "boards";
 
 /** Filters periods to the selected project (or returns every period when ALL_PROJECTS_TAB is selected). */
 export function periodsForProject(

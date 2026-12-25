@@ -188,6 +188,8 @@ input:focus, select:focus, textarea:focus, button:focus { outline: 2px solid var
 .search { position: relative; flex: 1; max-width: 420px; }
 .search input { padding-left: 10px; background: var(--bg); }
 .topbar select { width: auto; min-width: 130px; }
+/* Four workspace views leave less room: the search box keeps a usable width before the rest does. */
+@media (max-width: 1600px) { .search { min-width: 140px; } .topbar select { max-width: 130px; } .topbar .brand small { display: none; } }
 .db-info { font-size: 11px; color: var(--muted); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .workspace-frame { flex: 1; min-height: 0; min-width: 0; display: flex; overflow: hidden; }
 .layout { min-height: 0; min-width: 0; flex: 1; display: grid; grid-template-columns: var(--rail-w, 180px) 1fr var(--detail-w, 390px); }
@@ -2770,3 +2772,30 @@ button.pr-chip:hover { filter: brightness(.95); text-decoration: underline; }
   color: #9CA3AF;
   font-size: 12px;
 }
+
+/* Terminals view: every running terminal of every board (TerminalsView.tsx) */
+.terminals-view { flex: 1; min-width: 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); background: var(--bg); }
+.terminals-view.with-terminal { grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); }
+.terminals-cards { min-height: 0; overflow-y: auto; padding: 12px; }
+.terminals-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.terminals-note, .terminals-empty { margin-top: 8px; font-size: 12px; }
+.terminals-board { display: flex; align-items: center; gap: 6px; margin: 16px 0 6px; font-size: 13px; }
+.terminals-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 8px; }
+.terminal-card { display: flex; flex-direction: column; gap: 5px; min-width: 0; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: inherit; text-align: left; font-weight: 400; cursor: pointer; }
+.terminal-card:hover { border-color: var(--accent); }
+.terminal-card.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.terminal-card-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 11px; }
+.terminal-card-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 600; }
+/* The newest lines sit at the bottom, so a long output is cut off at the top. */
+.terminal-card-lines { display: flex; flex-direction: column; justify-content: flex-end; height: 132px; overflow: hidden; padding: 6px; border-radius: 4px; background: #1E1E1E; color: #D4D4D4; font-size: 10px; line-height: 1.35; white-space: pre; }
+.terminals-focus { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 12px; border-left: 1px solid var(--border); background: var(--panel); }
+.terminals-focus-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.terminals-focus .terminal-panel { flex: 1; min-height: 0; }
+.terminals-focus .terminal-host { height: auto; min-height: 0; }
+
+/* Closing a board and opening it again (BoardDialogs.tsx) */
+.board-dialog { width: min(460px, calc(100vw - 24px)); padding: 16px; gap: 10px; font-size: 13px; }
+.board-dialog p { margin: 0; line-height: 1.5; }
+.board-dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.board-dialog-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 50vh; overflow-y: auto; }
+.board-dialog-list button { width: 100%; text-align: left; }

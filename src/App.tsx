@@ -51,6 +51,10 @@ import { BoardTabSignal, useBoardSignals } from "./BoardTabSignal";
 import { terminalsOnBoard } from "./boardSignals";
 import { ResearchPanel } from "./ResearchPanel";
 import { TrashPanel } from "./TrashPanel";
+import { boardAfterClosing, openBoards } from "./closedBoards";
+import { CloseBoardDialog, OpenBoardDialog, ReopenBoardDialog } from "./BoardDialogs";
+import { TerminalsView } from "./TerminalsView";
+import { visibleTerminalCount } from "./terminalsOverview";
 import { SHOW_UNDERGROUND_KEY, shownProjects, undergroundCount } from "./underground";
 import { stepChip } from "./stepsState";
 
@@ -174,6 +178,11 @@ export default function App() {
   const [columnPanelKey, setColumnPanelKey] = useState<string | null>(null);
   const [showUnderground, setShowUnderground] = useState(() => readLocal(SHOW_UNDERGROUND_KEY) === "1");
   useEffect(() => { writeLocal(SHOW_UNDERGROUND_KEY, showUnderground ? "1" : null); }, [showUnderground]);
+  /** Board waiting for the "terminals are running" answer before it closes. */
+  const [closingBoard, setClosingBoard] = useState<Project | null>(null);
+  const [showOpenBoard, setShowOpenBoard] = useState(false);
+  /** A ticket on a closed board was clicked: `run` goes there once the person agrees to open it. */
+  const [reopening, setReopening] = useState<{ board: Project; run: () => Promise<void> } | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [events, setEvents] = useState<TaskEvent[]>([]);
   const [scope, setScope] = useState<NavScope>("tasks");
@@ -602,6 +611,9 @@ export default function App() {
     if (selected && kind && markSeen(localStorage, selected, kind)) setSeenActivity(readSeen(localStorage));
   }, [selected?.id, selected?.planEventId, selected?.screenEventId, selected?.updateEventId, detailTab]); // eslint-disable-line
   const activeProject = useMemo(() => projects.find(p => p.id === activeProjectId) || projects[0] || null, [projects, activeProjectId]);
+  // A column key means another column on another board, so its panel closes with the board.
+  useEffect(() => { setColumnPanelKey(null); }, [activeProject?.id]);
+  const closedIds = useMemo(() => new Set(projects.filter(p => p.closed).map(p => p.id)), [projects]);
   // Boards offered in tabs, the switcher and the HQ tower (Underground boards only when shown).
   const navProjects = useMemo(() => shownProjects(projects, showUnderground, activeProject?.id || null), [projects, showUnderground, activeProject?.id]);
   const boardTabGroups = useMemo(() => groupBoardTabs(navProjects, boardPins), [navProjects, boardPins]);
@@ -614,6 +626,8 @@ export default function App() {
   const boardView = useMemo(() => withAppMode(activeProject, appMode), [activeProject, appMode]);
   const devChrome = showsDevChrome(appMode);
   const feat = (k: BoardFeature) => featureEnabled(boardView, k);
+  // The Terminals view covers every board, so one board's switched-off terminals do not hide it.
+  const terminalsEnabled = projects.some(p => featureEnabled(withAppMode(p, appMode), "terminal"));
   useEffect(() => {
     if (!devChrome && repoFilter !== "all") setRepoFilter("all");
     if (!visibleDetailTabs(boardView).includes(detailTab)) setDetailTab("details");
@@ -719,6 +733,9 @@ export default function App() {
     openProject: () => { setPaletteOpen(true); setPaletteQ("Switch project:"); },
     openPaths: () => setShowProjectPaths(true),
     openWorkflow: openBoardSettings,
+    closeBoard: () => { if (activeProject) askCloseBoard(activeProject); },
+    openClosedBoard: () => setShowOpenBoard(true),
+    viewTerminals: () => setWorkspaceView("terminals"),
     renameProject: () => { const p = projects.find(x=>x.id===activeProjectId); setRenameValue(p?.name || ""); setShowRenameProject(true); },
   } as any;
   useEffect(() => {
@@ -727,6 +744,9 @@ export default function App() {
       const a = e.payload;
       if (a === "new_project") menuRef.current.setShowProjectForm(true);
       else if (a === "open_project_dialog") menuRef.current.openProject();
+      else if (a === "close_board") (menuRef.current as any).closeBoard();
+      else if (a === "open_closed_board") (menuRef.current as any).openClosedBoard();
+      else if (a === "view_terminals") (menuRef.current as any).viewTerminals();
       else if (a === "rename_project") (menuRef.current as any).renameProject();
       else if (a === "project_paths") (menuRef.current as any).openPaths();
       else if (a === "project_workflow") (menuRef.current as any).openWorkflow();
@@ -754,12 +774,13 @@ export default function App() {
       ]);
       const candidate = pidOverride ?? activeProjectId;
       let resolvedPid = "";
-      if (candidate && candidate !== "all" && ps.some(p => p.id === candidate)) {
+      const open = openBoards(ps);
+      if (candidate && candidate !== "all" && open.some(p => p.id === candidate)) {
         resolvedPid = candidate;
-      } else if (active && active !== "all" && ps.some(p => p.id === active)) {
+      } else if (active && active !== "all" && open.some(p => p.id === active)) {
         resolvedPid = active;
       } else if (ps.length > 0) {
-        resolvedPid = ps[0].id;
+        resolvedPid = (open[0] || ps[0]).id;
       }
       if (resolvedPid && resolvedPid !== activeProjectId) {
         setActiveProjectId(resolvedPid);
@@ -829,7 +850,8 @@ export default function App() {
   const [usageScope, setUsageScope] = useState<UsageScope>(() => parseUsageScope(localStorage.getItem(USAGE_SCOPE_KEY)));
   useEffect(() => { localStorage.setItem(USAGE_SCOPE_KEY, usageScope); }, [usageScope]);
   // Board cards show each running terminal's live status and, if the board wants, its last lines.
-  const previewLines = activeProject?.terminalPreviewLines ?? 3;
+  // The Terminals view shows more of each terminal than a board's cards do (12 is the backend's most).
+  const previewLines = workspaceView === "terminals" ? 12 : activeProject?.terminalPreviewLines ?? 3;
   const refreshEmilianoModels = useCallback(() => {
     api.listEmilianoModels()
       .then(list => {
@@ -1107,13 +1129,42 @@ export default function App() {
     const here = allProjectTasks.find(t => t.id === id) || tasks.find(t => t.id === id);
     if (!here) {
       const t = await api.getTask(id).catch(() => null);
-      if (t?.projectId && t.projectId !== activeProjectId) await switchProject(t.projectId);
+      if (t?.projectId && askReopen(t.projectId, () => openTicketTerminalOn(id, t.projectId))) return;
+      if (t?.projectId && t.projectId !== activeProjectId) return openTicketTerminalOn(id, t.projectId);
     }
+    await openTicketTerminalOn(id);
+  }
+  async function openTicketTerminalOn(id: string, projectId?: string) {
+    setWorkspaceView("boards");
+    setAllProjectsMode(false);
+    if (projectId) await switchProject(projectId);
     setLiveFilter(null);
     setStuckFilter(false);
     rememberTab(localStorage, id, "terminal");
     setSelectedId(id);
     setDetailTab("terminal");
+  }
+  /** True when the board is closed: the person is asked first, and `run` goes there if they agree. */
+  function askReopen(projectId: string, run: () => Promise<void>): boolean {
+    const board = projects.find(p => p.id === projectId && p.closed);
+    if (board) setReopening({ board, run });
+    return Boolean(board);
+  }
+  const runningOn = (projectId: string) => terminalsOnBoard(boardSignals, projectId).filter(id => terminalTails[id]);
+  /** Closes a board, asking first only when terminals still run on it. */
+  function askCloseBoard(board: Project) {
+    if (openBoards(projects).length <= 1) { showToast("This is the only open board. Open another one before closing it."); return; }
+    if (runningOn(board.id).length) setClosingBoard(board); else void closeBoard(board, false);
+  }
+  async function closeBoard(board: Project, stopTerminals: boolean) {
+    try {
+      if (stopTerminals) await Promise.all(runningOn(board.id).map(id => api.terminalClose(id)));
+      const next = boardAfterClosing(navProjects, projects, board.id);
+      await api.setProjectClosed(board.id, true);
+      if (board.id === activeProject?.id && next) await switchProject(next.id); else await refresh();
+      showToast(`${board.name} closed. Open it again from File > Open Closed Board.`);
+    } catch (e: any) { setErr(String(e?.message || e)); }
+    finally { setClosingBoard(null); }
   }
   const describeTicket = useCallback(async (id: string) => {
     const t = allProjectTasks.find(x => x.id === id) || await api.getTask(id).catch(() => null);
@@ -1127,7 +1178,9 @@ export default function App() {
       const fetched = await api.getTask(taskId).catch(() => null);
       if (fetched) {
         if (fetched.projectId && fetched.projectId !== activeProjectId) {
-          await switchProject(fetched.projectId);
+          const go = async () => { await switchProject(fetched.projectId); await selectTask(taskId); };
+          if (!askReopen(fetched.projectId, go)) await go();
+          return;
         } else {
           setAllProjectTasks(prev => (prev.some(x => x.id === fetched.id) ? prev : [...prev, fetched]));
         }
@@ -1280,6 +1333,8 @@ export default function App() {
     const projectRepos = activeProject?.paths || [];
     return Array.from(new Set([...taskRepos, ...projectRepos])).sort();
   }, [projectTasks, activeProject]);
+  // What Calendar, Timeline and the All badge show: every board's tickets but the closed ones'.
+  const openTasks = useMemo(() => (globalTasks.length > 0 ? globalTasks.filter(t => !closedIds.has(t.projectId)) : projectTasks), [globalTasks, projectTasks, closedIds]);
   const railCounts = useMemo(() => computeRailCounts(projectTasks, statuses, approvals), [projectTasks, statuses, approvals]);
   const epicSummaries = useMemo(() => buildEpicSummaries(projectTasks, statuses, approvals), [projectTasks, statuses, approvals]);
   const activeEpic = useMemo(
@@ -1416,6 +1471,9 @@ export default function App() {
     { name: "Board settings: Configure columns & workflow", hint: "settings/columns", run: openBoardSettings },
     ...APP_MODES.map(m => ({ name: `App mode: ${m.label}`, hint: m.hint, run: () => setAppMode(m.key) })),
     ...THEME_OPTIONS.map(t => ({ name: `Theme: ${t.label}`, hint: t.hint, run: () => setThemePref(t.key) })),
+    { name: "Close board", hint: "nothing is deleted", run: () => { if (activeProject) askCloseBoard(activeProject); } },
+    { name: "Open closed board...", hint: "closed boards", run: () => setShowOpenBoard(true) },
+    ...(terminalsEnabled ? [{ name: "View: Open terminals (all boards)", hint: "terminals", run: () => setWorkspaceView("terminals") }] : []),
     { name: "Open logs folder", hint: "jefecito.log / diagnostics", run: () => api.openLogsFolder() },
     { name: "View: Inbox", hint: "gates/blocked/triage", run: () => setScope("inbox") },
     { name: "View: Now", hint: "in-motion", run: () => setScope("now") },
@@ -1466,7 +1524,7 @@ export default function App() {
         >
           <span className="tab-icon">🌐</span>
           <span className="tab-title">All</span>
-          <span className="tab-badge">{globalTasks.length || stats.total}</span>
+          <span className="tab-badge">{openTasks.length || stats.total}</span>
         </div>
         {(["left", "none", "right"] as const).map(group => (
           (group === "none" || boardTabGroups[group].length > 0) && <div key={group} className={`project-tab-group project-tab-group-${group}`} aria-label={group === "none" ? "Unpinned boards" : `Boards pinned ${group}`}>
@@ -1694,6 +1752,11 @@ export default function App() {
           <button type="button" className={workspaceView === "boards" ? "active" : ""} title="Boards and the Priority Board's goals" onClick={() => { setWorkspaceView("boards"); setAllProjectsMode(false); }}>▦ Boards</button>
           <button type="button" className={workspaceView === "calendar" ? "active" : ""} title="Program calendar: periods with their goals and tickets" onClick={() => { setWorkspaceView("calendar"); refreshPriorityBoard(); }}>📅 Calendar</button>
           <button type="button" className={workspaceView === "timeline" ? "active" : ""} title="Project timeline: Gantt phases per project or globally under All" onClick={() => { setWorkspaceView("timeline"); refreshPriorityBoard(); }}>▬ Timeline</button>
+          {terminalsEnabled && (
+            <button type="button" className={workspaceView === "terminals" ? "active" : ""} title="Every open terminal on every board, in one place" onClick={() => setWorkspaceView("terminals")}>
+              ⌨ Terminals {visibleTerminalCount(Object.keys(terminalTails), boardSignals.terminalBoards, projects, showUnderground, activeProject?.id || null)}
+            </button>
+          )}
         </div>
       </div>
 
@@ -1709,7 +1772,7 @@ export default function App() {
             targets={targets}
             statuses={statuses}
             epics={feat("epics") ? projectTasks.filter(t => t.kind === "epic" && !t.archivedAt) : []}
-            projects={projects}
+            projects={openBoards(projects)}
             onClose={() => setCardMenu(null)}
             actions={{
               setStatus: status => after(targets.map(t => api.updateTask(t.id, { status }))),
@@ -1768,17 +1831,33 @@ export default function App() {
       {workspaceView === "calendar" && (
         <CalendarView
           goals={priorityBoard.goals}
-          tasks={globalTasks.length > 0 ? globalTasks : projectTasks}
+          tasks={openTasks}
           projects={navProjects}
+          closedIds={closedIds}
           selectedProjectId={allProjectsMode ? ALL_PROJECTS_TAB : (activeProject?.id || ALL_PROJECTS_TAB)}
           onOpenTask={taskId => { setWorkspaceView("boards"); setAllProjectsMode(false); openAnyTask(taskId); }}
+        />
+      )}
+      {workspaceView === "terminals" && (
+        <TerminalsView
+          projects={projects}
+          tails={terminalTails}
+          showUnderground={showUnderground}
+          activeProjectId={activeProject?.id || null}
+          onOpenTask={openTicketTerminal}
+          onOpenBoard={pid => {
+            const go = async () => { setWorkspaceView("boards"); setAllProjectsMode(false); await switchProject(pid); };
+            if (!askReopen(pid, go)) void go();
+          }}
+          onRunningChange={(id, alive) => setRunningTerminals(r => withRunning(r, id, alive))}
         />
       )}
       {workspaceView === "timeline" && (
         <TimelineView
           goals={priorityBoard.goals}
-          tasks={globalTasks.length > 0 ? globalTasks : projectTasks}
+          tasks={openTasks}
           projects={navProjects}
+          closedIds={closedIds}
           selectedProjectId={allProjectsMode ? ALL_PROJECTS_TAB : (activeProject?.id || ALL_PROJECTS_TAB)}
           onSelectProject={pid => { setAllProjectsMode(false); void switchProject(pid); }}
           onOpenTask={taskId => { setWorkspaceView("boards"); setAllProjectsMode(false); openAnyTask(taskId); }}
@@ -3145,7 +3224,7 @@ export default function App() {
                       moveTaskProject(selected.id, nextPid);
                     }}
                   >
-                    {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                    {openBoards(projects).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                   </select>
                 </div>
                 <StepsPanel task={selected} onChanged={() => refresh(selected.id)} />
@@ -4475,7 +4554,7 @@ ${path}`)) return; await api.removeProjectPath(p.id,path); await refresh(); }}>R
         <div
           className="context-menu"
           style={{
-            top: Math.max(8, Math.min(tabContextMenu.y, window.innerHeight - 410)),
+            top: Math.max(8, Math.min(tabContextMenu.y, window.innerHeight - 440)),
             left: Math.min(tabContextMenu.x, window.innerWidth - 220),
           }}
           onClick={e=>e.stopPropagation()}
@@ -4513,6 +4592,7 @@ ${path}`)) return; await api.removeProjectPath(p.id,path); await refresh(); }}>R
             const target = projects.find(x => x.id === tabContextMenu.projectId);
             if (!target) return null;
             return (
+              <>
               <button
                 className="context-menu-item"
                 title={target.hidden ? "Show this board in the tabs, switcher and HQ tower again" : "Hide this board: it leaves the tabs, switcher and HQ tower until you show the Underground. Tickets are untouched."}
@@ -4528,6 +4608,15 @@ ${path}`)) return; await api.removeProjectPath(p.id,path); await refresh(); }}>R
                 <span className="icon">⛏</span>
                 <span>{target.hidden ? "Bring up from the Underground" : "Move to the Underground"}</span>
               </button>
+              <button
+                className="context-menu-item"
+                title="Put this board away. Nothing is deleted; open it again from File > Open Closed Board."
+                onClick={() => { setTabContextMenu(null); askCloseBoard(target); }}
+              >
+                <span className="icon">✕</span>
+                <span>Close board</span>
+              </button>
+              </>
             );
           })()}
           <div className="context-menu-divider" />
@@ -5331,6 +5420,29 @@ ${path}`)) return; await api.removeProjectPath(p.id,path); await refresh(); }}>R
         );
       })()}
 
+      {closingBoard && (
+        <CloseBoardDialog
+          board={closingBoard}
+          running={runningOn(closingBoard.id).length}
+          onConfirm={stop => closeBoard(closingBoard, stop)}
+          onCancel={() => setClosingBoard(null)}
+        />
+      )}
+      {showOpenBoard && (
+        <OpenBoardDialog
+          boards={projects.filter(p => p.closed)}
+          showUnderground={showUnderground}
+          onOpen={pid => { setShowOpenBoard(false); setWorkspaceView("boards"); setAllProjectsMode(false); void switchProject(pid); }}
+          onCancel={() => setShowOpenBoard(false)}
+        />
+      )}
+      {reopening && (
+        <ReopenBoardDialog
+          board={reopening.board}
+          onConfirm={() => { const { run } = reopening; setReopening(null); void run(); }}
+          onCancel={() => setReopening(null)}
+        />
+      )}
       {showTrash && (
         <TrashPanel
           projectId={activeProject?.id || null}
