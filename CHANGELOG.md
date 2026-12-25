@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.25.0](https://github.com/luisenriquecgongora/ultravision/compare/v0.24.0...v0.25.0) (2026-12-25)
+
+
+### Features
+
+* **tauri:** check and install new releases ([dc00eac](https://github.com/luisenriquecgongora/ultravision/commit/dc00eac3e03e07619eae7952af2f6de3327e35b0))
+* **ui:** add update check helpers ([e817b0d](https://github.com/luisenriquecgongora/ultravision/commit/e817b0def746e3c73698545278c233f9f6167503))
+* **ui:** add window theme helper ([a2fbe8b](https://github.com/luisenriquecgongora/ultravision/commit/a2fbe8b8c83f6bd4b60325b73485cf446f1c0f7e))
+* **ui:** show an Update now button ([677444e](https://github.com/luisenriquecgongora/ultravision/commit/677444eb35b24c2c90ccb1c36233b4562d0a5b08))
+* **ui:** update UltraVision from the app ([b0e1ac5](https://github.com/luisenriquecgongora/ultravision/commit/b0e1ac502a161673699f868afaee38d8078fc926))
+
+
+### Bug Fixes
+
+* **ui:** make room in the top bar ([d508100](https://github.com/luisenriquecgongora/ultravision/commit/d5081007f3772bc28f4d4328f5a892bb14eed2bf))
+* **ui:** make room in the top bar ([00a4af5](https://github.com/luisenriquecgongora/ultravision/commit/00a4af5c86b611dddf970d1a2da578dc1ea4afa0))
+
 ## [0.24.0](https://github.com/luisenriquecgongora/ultravision/compare/v0.23.0...v0.24.0) (2026-12-25)
 
 
