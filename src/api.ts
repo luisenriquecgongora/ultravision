@@ -131,10 +131,11 @@ export const api = {
     invoke<{ repos: { repo: string; dependabot: number | null; secrets: number | null }[]; warnings: string[] }>("security_alerts", { projectId, force }),
   /** University outside the office: the agent skills this board's agents can use. */
   projectSkills: (projectId: string) => invoke<{ name: string; description: string; source: string }[]>("project_skills", { projectId }),
-  /** Server room in the office basement: API, terminal daemon, database, Trash and Underground counts. */
+  /** Is a newer release out? Fails when offline. */
   checkForUpdate: () => invoke<import("./updateCheck").UpdateInfo>("check_for_update"),
   /** Closes the app when it succeeds; the installer opens the new version. */
   installUpdate: () => invoke<void>("install_update"),
+  /** Server room in the office basement: API, terminal daemon, database, Trash and Underground counts. */
   systemHealth: () => invoke<import("./basement").SystemHealth>("system_health"),
   /** Send a board to the Underground (true) or bring it back up (false). */
   /** Research room: the curiosity switch, its topics and daily budget (only from the app, never over HTTP). */
