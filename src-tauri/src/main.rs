@@ -20,7 +20,9 @@ mod updates;
 
 use db::{BoardStats, GateCheckResult, PlanComment, Project, ProjectInput, StepPatch, Task, TaskApproval, TaskEvent, TaskInput, TaskPatch, TaskPlan, TaskStep};
 use serde::Serialize;
-use tauri::{Emitter, Manager, menu::{MenuBuilder, SubmenuBuilder}};
+use tauri::Manager;
+#[cfg(not(target_os = "windows"))]
+use tauri::{Emitter, menu::{MenuBuilder, SubmenuBuilder}};
 
 #[derive(Serialize)]
 struct ApiError { message: String }
@@ -884,6 +886,58 @@ async fn delete_task_screen(id: String) -> Result<bool, ApiError> {
     run_blocking(move || screens::delete_screen(&id, "user", "ui").map_err(Into::into)).await
 }
 
+/// The menu bar where the system draws it. Keep its entries equal to src/appMenu.ts (a test compares them).
+#[cfg(not(target_os = "windows"))]
+fn native_menu(app: &tauri::App) -> tauri::Result<()> {
+    let file = SubmenuBuilder::new(app, "File")
+        .text("new_project", "New Project...")
+        .text("open_project_dialog", "Open/Switch Project...")
+        .text("open_closed_board", "Open Closed Board...")
+        .text("close_board", "Close Board")
+        .separator()
+        .text("rename_project", "Rename Project...")
+        .text("project_paths", "Project Paths / Location...")
+        .separator()
+        .text("open_logs", "Open Logs Folder...")
+        .separator()
+        .text("reload", "Reload")
+        .separator()
+        .quit()
+        .build()?;
+    let view = SubmenuBuilder::new(app, "View")
+        .text("view_inbox", "Inbox")
+        .text("view_now", "Now")
+        .text("view_epics", "Epics")
+        .text("view_board", "Tasks (Board)")
+        .text("view_list", "Tasks (List)")
+        .text("view_graph", "Delivery (Graph)")
+        .text("view_terminals", "Open Terminals (all boards)")
+        .separator()
+        .text("view_archive", "Archive")
+        .build()?;
+    let task = SubmenuBuilder::new(app, "Task")
+        .text("new_task", "New Task")
+        .text("claim_next", "Claim Next Task")
+        .build()?;
+    let menu = MenuBuilder::new(app).items(&[&file, &view, &task]).build()?;
+    app.set_menu(menu)?;
+    app.on_menu_event(move |app_handle, event| {
+        let id = event.id().0.as_str();
+        if id == "open_logs" {
+            let _ = open_logs_folder();
+        } else {
+            let _ = app_handle.emit("menu-action", id);
+        }
+    });
+    Ok(())
+}
+
+/// Quits every window, including ticket terminals' own windows. Shells keep running in the daemon.
+#[tauri::command]
+fn quit_app(app: tauri::AppHandle) {
+    app.exit(0);
+}
+
 fn main() {
     if std::env::args().any(|a| a == ptyd::FLAG) {
         ptyd::run();
@@ -905,46 +959,13 @@ fn main() {
             logger::info("lifecycle", "Tauri setup hook started, launching API server...");
             api::start_server();
             terminal::start(app.handle().clone());
-            let file = SubmenuBuilder::new(app, "File")
-                .text("new_project", "New Project...")
-                .text("open_project_dialog", "Open/Switch Project...")
-                .text("open_closed_board", "Open Closed Board...")
-                .text("close_board", "Close Board")
-                .separator()
-                .text("rename_project", "Rename Project...")
-                .text("project_paths", "Project Paths / Location...")
-                .separator()
-                .text("open_logs", "Open Logs Folder...")
-                .separator()
-                .text("reload", "Reload")
-                .separator()
-                .quit()
-                .build()?;
-            let view = SubmenuBuilder::new(app, "View")
-                .text("view_inbox", "Inbox")
-                .text("view_now", "Now")
-                .text("view_epics", "Epics")
-                .text("view_board", "Tasks (Board)")
-                .text("view_list", "Tasks (List)")
-                .text("view_graph", "Delivery (Graph)")
-                .text("view_terminals", "Open Terminals (all boards)")
-                .separator()
-                .text("view_archive", "Archive")
-                .build()?;
-            let task = SubmenuBuilder::new(app, "Task")
-                .text("new_task", "New Task")
-                .text("claim_next", "Claim Next Task")
-                .build()?;
-            let menu = MenuBuilder::new(app).items(&[&file, &view, &task]).build()?;
-            app.set_menu(menu)?;
-            app.on_menu_event(move |app_handle, event| {
-                let id = event.id().0.as_str();
-                if id == "open_logs" {
-                    let _ = open_logs_folder();
-                } else {
-                    let _ = app_handle.emit("menu-action", id);
-                }
-            });
+            // Windows: the page draws the title bar and its menus (src/TitleBar.tsx, src/appMenu.ts).
+            #[cfg(target_os = "windows")]
+            if let Some(w) = app.get_webview_window("main") {
+                w.set_decorations(false)?;
+            }
+            #[cfg(not(target_os = "windows"))]
+            native_menu(app)?;
             logger::info("lifecycle", "Tauri window setup complete");
             Ok(())
         })
@@ -1025,6 +1046,7 @@ fn main() {
             reorder_projects,
             log_from_ui,
             open_logs_folder,
+            quit_app,
             workbench_terminal_open,
             workbench_terminal_list,
             list_shell_profiles,

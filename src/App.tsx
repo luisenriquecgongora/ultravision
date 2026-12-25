@@ -31,7 +31,7 @@ import { isEditingField, LIVE_REFRESH_MS, liveRefreshAction } from "./liveRefres
 import { BOARD_FEATURES, BOARD_PRESETS, BoardFeature, featureEnabled, findPreset, presetSummary, visibleDetailTabs } from "./boardPresets";
 import { visibleSubtasks } from "./cardClamp";
 import { closeAction } from "./closeTicket";
-import { APP_MODE_KEY, APP_MODES, AppMode, MODE_CHOICES, modeCopy, modeScopeLabel, needsModeChoice, parseAppMode, showsDevChrome, suggestedMode, withAppMode } from "./appMode";
+import { APP_MODE_KEY, APP_MODES, AppMode, MODE_CHOICES, modeScopeLabel, needsModeChoice, parseAppMode, showsDevChrome, suggestedMode, withAppMode } from "./appMode";
 import { attentionSummary, filterByLiveState, HARNESS_LAUNCHERS, hiddenLiveIds, liveStatus, terminalsToStop, presetPrompt, PREVIEW_LINE_CHOICES, rememberHarness, sameTails, TerminalState, TerminalTail, withRunning } from "./terminalState";
 import { ScreensPanel } from "./ScreensPanel";
 // The drawing board pulls in Excalidraw (~1 MB); load it only when a Board tab opens.
@@ -55,6 +55,7 @@ import { boardAfterClosing, openBoards } from "./closedBoards";
 import { CloseBoardDialog, OpenBoardDialog, ReopenBoardDialog } from "./BoardDialogs";
 import { UpdateButton } from "./UpdateButton";
 import { TopbarMenu } from "./TopbarMenu";
+import { TitleBar } from "./TitleBar";
 import { activeFilterCount } from "./topbarFilters";
 import { matchWindowTheme } from "./windowTheme";
 import { TerminalsView } from "./TerminalsView";
@@ -744,29 +745,33 @@ export default function App() {
     viewTerminals: () => setWorkspaceView("terminals"),
     renameProject: () => { const p = projects.find(x=>x.id===activeProjectId); setRenameValue(p?.name || ""); setShowRenameProject(true); },
   } as any;
+  /** Runs a menu entry, from the native menu bar or the one TitleBar draws. */
+  function runMenuAction(a: string) {
+    if (a === "new_project") menuRef.current.setShowProjectForm(true);
+    else if (a === "open_project_dialog") menuRef.current.openProject();
+    else if (a === "close_board") (menuRef.current as any).closeBoard();
+    else if (a === "open_closed_board") (menuRef.current as any).openClosedBoard();
+    else if (a === "view_terminals") (menuRef.current as any).viewTerminals();
+    else if (a === "rename_project") (menuRef.current as any).renameProject();
+    else if (a === "project_paths") (menuRef.current as any).openPaths();
+    else if (a === "project_workflow") (menuRef.current as any).openWorkflow();
+    else if (a === "reload") menuRef.current.refresh();
+    else if (a === "view_board") { menuRef.current.setScope("tasks"); menuRef.current.setLayout("board"); }
+    else if (a === "view_list") { menuRef.current.setScope("tasks"); menuRef.current.setLayout("list"); }
+    else if (a === "view_graph") menuRef.current.setScope("delivery");
+    else if (a === "view_epics") menuRef.current.setScope("epics");
+    else if (a === "view_now") menuRef.current.setScope("now");
+    else if (a === "view_inbox") menuRef.current.setScope("inbox");
+    else if (a === "view_archive") menuRef.current.setScope("archive");
+    else if (a === "new_task") menuRef.current.focusNew();
+    else if (a === "claim_next") menuRef.current.claimNext();
+    else if (a === "open_logs") api.openLogsFolder().catch(() => {});
+    else if (a === "quit") api.quitApp().catch(() => {});
+  }
   useEffect(() => {
     let unlisten: (() => void) | undefined;
-    listen<string>("menu-action", (e) => {
-      const a = e.payload;
-      if (a === "new_project") menuRef.current.setShowProjectForm(true);
-      else if (a === "open_project_dialog") menuRef.current.openProject();
-      else if (a === "close_board") (menuRef.current as any).closeBoard();
-      else if (a === "open_closed_board") (menuRef.current as any).openClosedBoard();
-      else if (a === "view_terminals") (menuRef.current as any).viewTerminals();
-      else if (a === "rename_project") (menuRef.current as any).renameProject();
-      else if (a === "project_paths") (menuRef.current as any).openPaths();
-      else if (a === "project_workflow") (menuRef.current as any).openWorkflow();
-      else if (a === "reload") menuRef.current.refresh();
-      else if (a === "view_board") { menuRef.current.setScope("tasks"); menuRef.current.setLayout("board"); }
-      else if (a === "view_list") { menuRef.current.setScope("tasks"); menuRef.current.setLayout("list"); }
-      else if (a === "view_graph") menuRef.current.setScope("delivery");
-      else if (a === "view_epics") menuRef.current.setScope("epics");
-      else if (a === "view_now") menuRef.current.setScope("now");
-      else if (a === "view_inbox") menuRef.current.setScope("inbox");
-      else if (a === "view_archive") menuRef.current.setScope("archive");
-      else if (a === "new_task") menuRef.current.focusNew();
-      else if (a === "claim_next") menuRef.current.claimNext();
-    }).then(u => { unlisten = u; });
+    // runMenuAction reads only refs and setters, so the first render's copy stays right.
+    listen<string>("menu-action", e => runMenuAction(e.payload)).then(u => { unlisten = u; });
     return () => { unlisten?.(); };
   }, []);
 
@@ -1501,6 +1506,20 @@ export default function App() {
 
   return (
     <div className={`app mode-${appMode}`} onClick={() => { if(paletteOpen) setPaletteOpen(false); if(tabContextMenu) setTabContextMenu(null); if(explainCtxMenu) setExplainCtxMenu(null); }}>
+      <TitleBar mode={appMode} onMode={setAppMode} query={q} onQuery={setQ} onMenu={runMenuAction}>
+        <UpdateButton />
+        <div className="seg-toggle workspace-toggle" role="group" aria-label="Workspace view">
+          <button type="button" className={workspaceView === "boards" ? "active" : ""} title="Boards and the Priority Board's goals" onClick={() => { setWorkspaceView("boards"); setAllProjectsMode(false); }}>▦ <span className="view-label">Boards</span></button>
+          <button type="button" className={workspaceView === "calendar" ? "active" : ""} title="Program calendar: periods with their goals and tickets" onClick={() => { setWorkspaceView("calendar"); refreshPriorityBoard(); }}>📅 <span className="view-label">Calendar</span></button>
+          <button type="button" className={workspaceView === "timeline" ? "active" : ""} title="Project timeline: Gantt phases per project or globally under All" onClick={() => { setWorkspaceView("timeline"); refreshPriorityBoard(); }}>▬ <span className="view-label">Timeline</span></button>
+          {terminalsEnabled && (
+            <button type="button" className={workspaceView === "terminals" ? "active" : ""} title="Every open terminal on every board, in one place" onClick={() => setWorkspaceView("terminals")}>
+              ⌨ <span className="view-label">Terminals</span> {visibleTerminalCount(Object.keys(terminalTails), boardSignals.terminalBoards, projects, showUnderground, activeProject?.id || null)}
+            </button>
+          )}
+        </div>
+      </TitleBar>
+
       <div
         className="project-tabs-strip"
         onDragOver={e => {
@@ -1708,75 +1727,6 @@ export default function App() {
                 ? "☾ Dark"
                 : "☀ Light"}
           </button>
-        </div>
-      </div>
-
-      <div className="topbar" onClick={e => e.stopPropagation()}>
-        <div className="brand"><BrandLogo size={20} /> UltraVision <small>{modeCopy(appMode).subtitle}</small></div>
-        <div className="seg-toggle app-mode-toggle" role="group" aria-label="App mode">
-          {APP_MODES.map(m => (
-            <button key={m.key} type="button" className={appMode === m.key ? "active" : ""} title={m.hint} onClick={() => setAppMode(m.key)}>{m.label}</button>
-          ))}
-        </div>
-        <div className="search"><input placeholder={modeCopy(appMode).searchPlaceholder} value={q} onChange={e => setQ(e.target.value)} /></div>
-        {(devChrome || feat("terminal") || epicSummaries.length > 0 || filtersOn > 0) && (
-          <TopbarMenu label={filtersOn ? `Filters (${filtersOn})` : "Filters"} title="Filter tickets by repo, agent or epic" highlighted={filtersOn > 0}>
-            {devChrome && (
-              <label>Repo
-                <select value={repoFilter} onChange={e => setRepoFilter(e.target.value)}>
-                  <option value="all">All repos</option>
-                  {repos.map(r => <option key={r} value={r}>{relRepo(r)}</option>)}
-                </select>
-              </label>
-            )}
-            {feat("terminal") && (
-              <label>Agent
-              <select
-                value={agentFilter}
-                aria-label="Filter by recommended agent"
-                title="Filter tickets by recommended agent (e.g. local tickets for Emiliano)"
-                onChange={e => setAgentFilter(e.target.value as AgentFilter)}
-              >
-                {AGENT_FILTER_OPTIONS.map(opt => (
-                  <option key={opt.key} value={opt.key}>
-                    {opt.label}{opt.key !== "all" && boardAgentCounts[opt.key] ? ` (${boardAgentCounts[opt.key]})` : ""}
-                  </option>
-                ))}
-              </select>
-              </label>
-            )}
-            {(epicSummaries.length > 0 || epicFilter !== "all") && (
-              <label>Epic
-              <select value={epicFilter} onChange={e => setEpicFilter(e.target.value)} title="Filter by epic">
-                <option value="all">All epics</option>
-                <option value="__standalone__">Standalone tasks</option>
-                {epicSummaries.map(s => (
-                  <option key={s.epic.id} value={s.epic.id}>
-                    {s.epic.id} · {s.epic.title.slice(0, 28)}{s.epic.title.length > 28 ? "…" : ""}
-                  </option>
-                ))}
-              </select>
-              </label>
-            )}
-            {filtersOn > 0 && <button type="button" className="ghost" onClick={() => { setRepoFilter("all"); setAgentFilter("all"); setEpicFilter("all"); }}>Clear filters</button>}
-          </TopbarMenu>
-        )}
-        <TopbarMenu label="More" title="Board settings, folders and bulk import" closeOnPick>
-          <button type="button" className="ghost" onClick={() => openBoardSettings()} title="Configure board columns & workflow">⚙ Board settings</button>
-          {devChrome && <button type="button" className="ghost" onClick={() => setShowProjectPaths(true)} title="Folders and repositories of this board">📁 Board folders</button>}
-          <button type="button" className="ghost" onClick={() => openBulkAdd()} title="Mass add or import tickets from list, Markdown, CSV, or JSON">+ Add tickets in bulk</button>
-        </TopbarMenu>
-        <button className="primary" onClick={() => setShowNewTask(true)}>+ Task</button>
-        <UpdateButton />
-        <div className="seg-toggle workspace-toggle" role="group" aria-label="Workspace view">
-          <button type="button" className={workspaceView === "boards" ? "active" : ""} title="Boards and the Priority Board's goals" onClick={() => { setWorkspaceView("boards"); setAllProjectsMode(false); }}>▦ Boards</button>
-          <button type="button" className={workspaceView === "calendar" ? "active" : ""} title="Program calendar: periods with their goals and tickets" onClick={() => { setWorkspaceView("calendar"); refreshPriorityBoard(); }}>📅 Calendar</button>
-          <button type="button" className={workspaceView === "timeline" ? "active" : ""} title="Project timeline: Gantt phases per project or globally under All" onClick={() => { setWorkspaceView("timeline"); refreshPriorityBoard(); }}>▬ Timeline</button>
-          {terminalsEnabled && (
-            <button type="button" className={workspaceView === "terminals" ? "active" : ""} title="Every open terminal on every board, in one place" onClick={() => setWorkspaceView("terminals")}>
-              ⌨ Terminals {visibleTerminalCount(Object.keys(terminalTails), boardSignals.terminalBoards, projects, showUnderground, activeProject?.id || null)}
-            </button>
-          )}
         </div>
       </div>
 
@@ -2070,6 +2020,56 @@ export default function App() {
                 </span>
               )}
               {repoFilter !== "all" && <span className="pill">{relRepo(repoFilter)}</span>}
+            </div>
+            <div className="main-head-actions">
+              {(devChrome || feat("terminal") || epicSummaries.length > 0 || filtersOn > 0) && (
+                <TopbarMenu label={filtersOn ? `Filters (${filtersOn})` : "Filters"} title="Filter tickets by repo, agent or epic" highlighted={filtersOn > 0}>
+                  {devChrome && (
+                    <label>Repo
+                      <select value={repoFilter} onChange={e => setRepoFilter(e.target.value)}>
+                        <option value="all">All repos</option>
+                        {repos.map(r => <option key={r} value={r}>{relRepo(r)}</option>)}
+                      </select>
+                    </label>
+                  )}
+                  {feat("terminal") && (
+                    <label>Agent
+                    <select
+                      value={agentFilter}
+                      aria-label="Filter by recommended agent"
+                      title="Filter tickets by recommended agent (e.g. local tickets for Emiliano)"
+                      onChange={e => setAgentFilter(e.target.value as AgentFilter)}
+                    >
+                      {AGENT_FILTER_OPTIONS.map(opt => (
+                        <option key={opt.key} value={opt.key}>
+                          {opt.label}{opt.key !== "all" && boardAgentCounts[opt.key] ? ` (${boardAgentCounts[opt.key]})` : ""}
+                        </option>
+                      ))}
+                    </select>
+                    </label>
+                  )}
+                  {(epicSummaries.length > 0 || epicFilter !== "all") && (
+                    <label>Epic
+                    <select value={epicFilter} onChange={e => setEpicFilter(e.target.value)} title="Filter by epic">
+                      <option value="all">All epics</option>
+                      <option value="__standalone__">Standalone tasks</option>
+                      {epicSummaries.map(s => (
+                        <option key={s.epic.id} value={s.epic.id}>
+                          {s.epic.id} · {s.epic.title.slice(0, 28)}{s.epic.title.length > 28 ? "…" : ""}
+                        </option>
+                      ))}
+                    </select>
+                    </label>
+                  )}
+                  {filtersOn > 0 && <button type="button" className="ghost" onClick={() => { setRepoFilter("all"); setAgentFilter("all"); setEpicFilter("all"); }}>Clear filters</button>}
+                </TopbarMenu>
+              )}
+              <TopbarMenu label="More" title="Board settings, folders and bulk import" closeOnPick>
+                <button type="button" className="ghost" onClick={() => openBoardSettings()} title="Configure board columns & workflow">⚙ Board settings</button>
+                {devChrome && <button type="button" className="ghost" onClick={() => setShowProjectPaths(true)} title="Folders and repositories of this board">📁 Board folders</button>}
+                <button type="button" className="ghost" onClick={() => openBulkAdd()} title="Mass add or import tickets from list, Markdown, CSV, or JSON">+ Add tickets in bulk</button>
+              </TopbarMenu>
+              <button className="primary" onClick={() => setShowNewTask(true)}>+ Task</button>
             </div>
             <div className="kbar">
               {(scope === "tasks" || scope === "now") && (
