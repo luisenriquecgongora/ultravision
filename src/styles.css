@@ -179,22 +179,43 @@ input:focus, select:focus, textarea:focus, button:focus { outline: 2px solid var
 .mono { font-family: var(--mono); }
 .muted { color: var(--muted); }
 .app { height: 100%; display: flex; flex-direction: column; overflow: hidden; }
-.topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--panel); flex-shrink: 0; }
-.topbar button, .topbar select { flex-shrink: 0; white-space: nowrap; }
 .brand { display: flex; align-items: center; gap: 7px; font-weight: 700; letter-spacing: -0.015em; white-space: nowrap; flex-shrink: 0; }
 .brand-logo-svg { display: block; flex-shrink: 0; border-radius: 5px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); }
 .brand-mark { width: 12px; height: 12px; background: var(--accent); border-radius: 2px; display: inline-block; }
 .brand small { color: var(--muted); font-weight: 500; font-size: 11px; }
-.search { position: relative; flex: 1; max-width: 420px; }
-.search input { padding-left: 10px; background: var(--bg); }
-/* Filters and More keep the bar to one row; a window too narrow even for that wraps instead of cutting the views off. */
-@media (max-width: 1600px) { .search { min-width: 140px; } .topbar .brand small { display: none; } }
+/* Title bar (TitleBar.tsx). The search stays in the middle by narrowing before the sides run out: --sides is twice the widest side. */
+.titlebar { --sides: 1210px; position: relative; z-index: 55; display: grid; grid-template-columns: minmax(max-content, 1fr) clamp(180px, 100vw - var(--sides), 420px) minmax(max-content, 1fr); align-items: center; gap: 12px; height: 40px; padding: 0 10px; border-bottom: 1px solid var(--border); background: var(--panel); flex-shrink: 0; user-select: none; }
+.titlebar.own-frame { padding-right: 0; }
+.titlebar-side { display: flex; align-items: center; gap: 4px; height: 100%; white-space: nowrap; }
+.titlebar-side.end { justify-content: flex-end; gap: 8px; }
+.titlebar-logo { display: flex; margin-right: 4px; pointer-events: none; }
+.titlebar button { padding: 4px 10px; font-size: 12px; }
+.titlebar button.plain { border-color: transparent; padding: 4px 8px; }
+.titlebar button.plain:hover, .titlebar button.plain[aria-expanded="true"] { background: var(--panel-2); }
+.titlebar-search { width: 100%; min-width: 0; height: 28px; padding: 0 10px; background: var(--bg); font-size: 12px; }
+.window-buttons { display: flex; height: 100%; }
+.window-buttons button { display: grid; place-items: center; width: 46px; height: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.window-buttons button:hover { background: var(--panel-2); }
+.window-buttons button.close:hover { background: #C42B1C; color: #fff; }
+.window-buttons svg { width: 10px; height: 10px; fill: none; stroke: currentColor; }
+@media (max-width: 1400px) { .titlebar { --sides: 900px; } .titlebar .view-label { display: none; } }
+/* Full-window pages start below the title bar, so the window can always be moved and closed. */
+.app:has(.titlebar.own-frame) .plan-fullscreen, .app:has(.titlebar.own-frame) .mermaid-lightbox { top: 40px; }
+.main-head-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .topbar-menu { position: relative; flex-shrink: 0; }
 .topbar-menu > button.highlighted { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .topbar-menu-panel { position: absolute; top: calc(100% + 4px); left: 0; z-index: 60; display: grid; gap: 8px; min-width: 220px; padding: 10px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--panel); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25); }
 .topbar-menu-panel label { display: grid; gap: 4px; font-size: 11px; color: var(--muted); }
 .topbar-menu-panel select { width: 100%; }
 .topbar-menu-panel button { text-align: left; }
+.topbar-menu-panel hr { width: 100%; margin: 0; border: 0; border-top: 1px solid var(--border); }
+.titlebar .topbar-menu-panel { gap: 2px; padding: 6px; }
+.titlebar .topbar-menu-panel button { border-color: transparent; }
+.titlebar .topbar-menu-panel button.highlighted { background: var(--accent-soft); }
+.mode-option { display: grid; gap: 2px; width: 320px; white-space: normal; }
+.mode-option small { color: var(--muted); }
+/* These sit at the right edge of the board, so their panels open leftwards. */
+.main-head-actions .topbar-menu-panel { left: auto; right: 0; }
 .db-info { font-size: 11px; color: var(--muted); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .workspace-frame { flex: 1; min-height: 0; min-width: 0; display: flex; overflow: hidden; }
 .layout { min-height: 0; min-width: 0; flex: 1; display: grid; grid-template-columns: var(--rail-w, 180px) 1fr var(--detail-w, 390px); }
@@ -1522,8 +1543,6 @@ button.board-preset-card { cursor: pointer; }
 .mode-light .card-title { font-size: 14px; line-height: 1.4; }
 .mode-light .card-meta { font-size: 12px; }
 .mode-light .nav-item { padding: 10px; font-size: 14px; }
-.mode-light .topbar { flex-wrap: wrap; row-gap: 6px; }
-.mode-light .topbar button, .mode-light .topbar select { min-height: 32px; }
 .mode-light .col-head { padding: 10px 12px; font-size: 13px; }
 @media (max-width: 800px) {
   /* The rail is hidden on narrow windows in Advanced; in Light it becomes a scrolling row of views. */
@@ -2013,7 +2032,6 @@ button.pr-chip:hover { filter: brightness(.95); text-decoration: underline; }
 .underground-toggle.on { border-style: solid; color: var(--warn-fg); background: rgba(180, 83, 9, 0.10); }
 
 /* Program calendar (CalendarView.tsx), opened with the Boards | Calendar toggle at the top bar's end. */
-.workspace-toggle { margin-left: auto; }
 .workspace-frame.show-calendar > .layout, .workspace-frame.show-calendar > .priority-dock { display: none; }
 .calendar-view { flex: 1; min-width: 0; min-height: 0; display: grid; grid-template-columns: 240px minmax(0, 1fr) 340px; background: var(--bg); }
 .cal-list, .cal-detail { min-height: 0; overflow-y: auto; padding: 12px; background: var(--panel); display: flex; flex-direction: column; gap: 8px; }

@@ -97,6 +97,7 @@ export const api = {
     invoke<import("./types").Deployment>("mark_deployed", { projectId, repo, environment, rev, note }),
   ticketTrace: (taskId: string) => invoke<import("./types").TicketTrace>("ticket_trace", { taskId }),
   logFromUi: (level: string, message: string, context?: string) => invoke<void>("log_from_ui", { level, message, context }),
+  quitApp: () => invoke<void>("quit_app"),
   openLogsFolder: () => invoke<void>("open_logs_folder"),
   workbenchTerminalOpen: (
     sessionId: string,
@@ -133,7 +134,7 @@ export const api = {
   projectSkills: (projectId: string) => invoke<{ name: string; description: string; source: string }[]>("project_skills", { projectId }),
   /** Is a newer release out? Fails when offline. */
   checkForUpdate: () => invoke<import("./updateCheck").UpdateInfo>("check_for_update"),
-  /** Closes the app when it succeeds; the installer opens the new version. */
+  /** Restarts the app as the new version when it succeeds. */
   installUpdate: () => invoke<void>("install_update"),
   /** Server room in the office basement: API, terminal daemon, database, Trash and Underground counts. */
   systemHealth: () => invoke<import("./basement").SystemHealth>("system_health"),

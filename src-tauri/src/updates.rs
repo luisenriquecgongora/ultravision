@@ -1,7 +1,7 @@
 //! Updating the installed app: reads the newest GitHub release's `version.json`, and on
-//! request downloads that release's Windows installer, checks its SHA-256 and starts it.
-//! The installer replaces the app and opens it again; ticket terminals keep running
-//! because they live in the terminal daemon (ptyd.rs).
+//! request downloads that release's Windows installer, checks its SHA-256 and runs it.
+//! Then the app restarts as the new version; ticket terminals keep running because they
+//! live in the terminal daemon (ptyd.rs).
 //!
 //! Every download URL is built here from the version number. The manifest's own URLs are
 //! ignored, so it can never point the app at another host. The checksum catches a damaged
@@ -134,9 +134,48 @@ pub fn download() -> Result<PathBuf, String> {
     Ok(path)
 }
 
-/// /P shows only a progress bar, /R opens the app afterwards, /UPDATE keeps shortcuts as they are.
-pub fn start_installer(path: &Path) -> Result<(), String> {
-    Command::new(path).args(["/P", "/R", "/UPDATE"]).spawn().map(|_| ()).map_err(|e| format!("could not start the installer: {e}"))
+/// Where the running program waits while the installer writes the new one.
+fn old_exe(exe: &Path) -> PathBuf {
+    exe.with_extension("old.exe")
+}
+
+/// Moves the program aside, runs `install`, and moves it back unless a new program is there
+/// afterwards. The installer refuses to run while any process holds the program file, and
+/// antivirus software can hold it for minutes, so the file must not be there at all. Windows
+/// allows renaming a program that is running.
+fn replace_program(exe: &Path, install: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
+    let old = old_exe(exe);
+    let _ = std::fs::remove_file(&old);
+    std::fs::rename(exe, &old).map_err(|e| format!("could not move the old version aside: {e}"))?;
+    let result = install().and_then(|()| if exe.is_file() { Ok(()) } else { Err("the installer did not write the new version".into()) });
+    if result.is_err() {
+        let _ = std::fs::remove_file(exe);
+        std::fs::rename(&old, exe).map_err(|e| format!("could not put the old version back from {}: {e}", old.display()))?;
+    }
+    result
+}
+
+/// Runs the installer to its end while the app stays open, so a failure can be shown in the app.
+/// /P shows only a progress bar, /UPDATE keeps shortcuts as they are.
+pub fn install(installer: &Path) -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let result = replace_program(&exe, || {
+        let status = Command::new(installer).args(["/P", "/UPDATE"]).status().map_err(|e| format!("could not start the installer: {e}"))?;
+        if status.success() { Ok(()) } else { Err(format!("the installer stopped ({status}); the old version is still in place")) }
+    });
+    if let Some(dir) = installer.parent() {
+        let _ = std::fs::remove_dir_all(dir); // made by download()
+    }
+    result
+}
+
+/// Deletes the previous version after an update. It fails while that version still closes; the next start tries again.
+pub fn remove_old_version() {
+    if let Ok(exe) = std::env::current_exe() {
+        if installed_by_installer(&exe) {
+            let _ = std::fs::remove_file(old_exe(&exe));
+        }
+    }
 }
 
 #[cfg(test)]
@@ -170,6 +209,31 @@ mod tests {
         assert!(!describe(&manifest("1.0.0", true), "0.24.0", false).unwrap().can_install);
         assert!(!describe(&manifest("1.0.0", false), "0.24.0", true).unwrap().can_install);
         assert!(!installed_by_installer(&std::env::current_exe().unwrap()), "a cargo build is not an installed copy");
+    }
+
+    #[test]
+    fn a_failed_install_puts_the_old_program_back() {
+        let dir = std::env::temp_dir().join(format!("ultravision-replace-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir(&dir).unwrap();
+        let exe = dir.join("app.exe");
+        let read = || std::fs::read_to_string(&exe).unwrap();
+        std::fs::write(&exe, "old").unwrap();
+
+        assert!(replace_program(&exe, || Err("aborted".into())).is_err());
+        assert_eq!(read(), "old");
+        assert!(replace_program(&exe, || Ok(())).is_err(), "nothing was written");
+        assert_eq!(read(), "old");
+        let half = replace_program(&exe, || { std::fs::write(&exe, "half").unwrap(); Err("disk full".into()) });
+        assert!(half.is_err());
+        assert_eq!(read(), "old");
+
+        let good = replace_program(&exe, || {
+            assert!(!exe.exists(), "the installer must not find the program file");
+            std::fs::write(&exe, "new").map_err(|e| e.to_string())
+        });
+        assert_eq!(good, Ok(()));
+        assert_eq!(read(), "new");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

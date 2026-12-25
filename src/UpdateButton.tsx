@@ -27,7 +27,7 @@ export function UpdateButton() {
     setBusy(true);
     setError("");
     try {
-      await api.installUpdate(); // The app closes when this succeeds.
+      await api.installUpdate(); // The app restarts when this succeeds.
     } catch (e: any) {
       setError(String(e?.message || e));
       setBusy(false);
@@ -40,13 +40,13 @@ export function UpdateButton() {
       <button type="button" className="primary" title={offer.title} onClick={() => (info.canInstall ? setAsking(true) : openReleasePage())}>{offer.label}</button>
       {asking && (
         <BoardDialog label={`Update to UltraVision ${info.latest}?`} onCancel={cancel}>
-          <p>UltraVision closes, installs the update and opens again. Your terminals keep running. Save any text you are still writing first.</p>
-          <p className="muted">You have {info.current}.</p>
-          {error && <p className="update-error" role="alert">The update did not start: {error}</p>}
+          <p>UltraVision installs the update and then restarts. Your terminals keep running. Save any text you are still writing first.</p>
+          <p className="muted">You have {info.current}. An antivirus scan can make this take a minute or two; if UltraVision does not open again by itself, open it from its shortcut.</p>
+          {error && <p className="update-error" role="alert">The update failed: {error}</p>}
           <div className="board-dialog-actions">
             <button className="ghost" onClick={openReleasePage}>What's new</button>
             <button className="ghost" disabled={busy} onClick={cancel}>Not now</button>
-            <button className="primary" autoFocus disabled={busy} onClick={install}>{busy ? "Downloading…" : "Update now"}</button>
+            <button className="primary" autoFocus disabled={busy} onClick={install}>{busy ? "Updating…" : "Update now"}</button>
           </div>
         </BoardDialog>
       )}
