@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.26.0](https://github.com/luisenriquecgongora/ultravision/compare/v0.25.0...v0.26.0) (2026-12-25)
+
+
+### Features
+
+* **tauri:** allow window control from the page ([47c0b42](https://github.com/luisenriquecgongora/ultravision/commit/47c0b42304a5ed4dfbd6767d73e58b2fb6decc39))
+* **ui:** add drawn app menu definitions ([1d0db59](https://github.com/luisenriquecgongora/ultravision/commit/1d0db592d4c60ea564a8c5454e5e2c80fd5cf834))
+* **ui:** draw the title bar on Windows ([28c8e23](https://github.com/luisenriquecgongora/ultravision/commit/28c8e23017e64d4e5f94b441bac9df11537fc93a))
+* **ui:** one title bar with menus, search and views ([8a71536](https://github.com/luisenriquecgongora/ultravision/commit/8a71536981c262ccf0a2d434293fefeb2d3c992a))
+
+
+### Bug Fixes
+
+* **tauri:** update while a scanner holds the app ([9bd21b2](https://github.com/luisenriquecgongora/ultravision/commit/9bd21b2ff29eb3dca1e7560050f636a7947243f8))
+* **ui:** name the mode menu in the first question ([6182818](https://github.com/luisenriquecgongora/ultravision/commit/6182818ba5f3b43dc3995865117aa96208e4a23c))
+
 ## [0.25.0](https://github.com/luisenriquecgongora/ultravision/compare/v0.24.0...v0.25.0) (2026-12-25)
 
 
