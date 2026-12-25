@@ -256,7 +256,9 @@ function WorkbenchTerminalSession({
     if (!visible || !panelOpen) return;
     const raf = requestAnimationFrame(() => {
       try { fitRef.current?.fit(); } catch { /* ignore */ }
-      if (active) termRef.current?.focus();
+      // On a slow machine this can run after a double-click opened the rename box; leave that focused.
+      const renaming = document.activeElement?.classList.contains("wb-tab-rename");
+      if (active && !renaming) termRef.current?.focus();
     });
     return () => cancelAnimationFrame(raf);
   }, [visible, active, panelOpen]);
@@ -517,6 +519,65 @@ export function WorkbenchTerminal({
   const runningCount = useMemo(() => tabs.filter(t => t.status === "running").length, [tabs]);
   const uniquePaths = useMemo(() => Array.from(new Set(projectPaths.filter(Boolean))), [projectPaths]);
 
+  // Like VS Code: with two or more terminals, a list on the right names them all instead of the tabs on top.
+  const showList = tabs.length > 1;
+  const terminalEntry = (t: WorkbenchTab, inList: boolean, branch = "") => {
+    const isActive = activeTab?.id === t.id;
+    return (
+      <div
+        key={t.id}
+        role="tab"
+        aria-selected={isActive}
+        className={`wb-tab ${inList ? "wb-list-row" : ""} ${isActive ? "active" : ""} status-${t.status}`}
+        onClick={() => setActiveId(t.id)}
+        onDoubleClick={e => { e.stopPropagation(); setRenamingId(t.id); setRenameDraft(t.title); }}
+        title={`${t.title}${t.cwd ? `\n${t.cwd}` : ""}\nDouble-click to rename`}
+      >
+        {branch && <span className="wb-branch" aria-hidden="true">{branch}</span>}
+        <span className={`wb-dot status-${t.status}`} />
+        {renamingId === t.id ? (
+          <input
+            className="wb-tab-rename"
+            autoFocus
+            value={renameDraft}
+            size={Math.max(6, renameDraft.length + 1)}
+            onClick={e => e.stopPropagation()}
+            onChange={e => setRenameDraft(e.target.value)}
+            onKeyDown={e => {
+              e.stopPropagation();
+              if (e.key === "Enter") {
+                const next = renameDraft.trim();
+                if (next) setTabs(prev => prev.map(x => (x.id === t.id ? { ...x, title: next } : x)));
+                setRenamingId(null);
+              } else if (e.key === "Escape") {
+                setRenamingId(null);
+              }
+            }}
+            onBlur={() => {
+              const next = renameDraft.trim();
+              if (next) setTabs(prev => prev.map(x => (x.id === t.id ? { ...x, title: next } : x)));
+              setRenamingId(null);
+            }}
+          />
+        ) : (
+          <span className="wb-tab-label">{t.title}</span>
+        )}
+        {inList && <span className="wb-list-cwd">{shortCwd(t.cwd)}</span>}
+        <button
+          type="button"
+          className="wb-tab-close"
+          aria-label={`Close ${t.title}`}
+          title="Close this terminal and stop what runs in it"
+          onClick={e => { e.stopPropagation(); void killTab(t.id); }}
+        >
+          ×
+        </button>
+      </div>
+    );
+  };
+  /** Lines that join the terminals of one split. */
+  const branchOf = (index: number, count: number) => (count < 2 ? "" : index === 0 ? "┌" : index === count - 1 ? "└" : "├");
+
   return (
     <section
       className={`workbench-dock ${open ? "open" : "minimized"} ${maximized ? "maximized" : ""} ${resizing ? "resizing" : ""}`}
@@ -554,98 +615,44 @@ export function WorkbenchTerminal({
           </button>
 
           {open ? (
-            <div className="workbench-tabs" role="tablist" aria-label="Workbench terminal sessions">
-              {tabsByGroup.map(group => (
-              <div key={group[0].id} role="presentation" className={`wb-tab-group ${group.length > 1 ? "split" : ""}`}>
-              {group.map(t => {
-                const isActive = activeTab?.id === t.id;
-                return (
-                  <div
-                    key={t.id}
-                    role="tab"
-                    aria-selected={isActive}
-                    className={`wb-tab ${isActive ? "active" : ""} status-${t.status}`}
-                    onClick={() => setActiveId(t.id)}
-                    onDoubleClick={e => { e.stopPropagation(); setRenamingId(t.id); setRenameDraft(t.title); }}
-                    title={`${t.title}${t.cwd ? `\n${t.cwd}` : ""}\nDouble-click to rename`}
-                  >
-                    <span className={`wb-dot status-${t.status}`} />
-                    {renamingId === t.id ? (
-                      <input
-                        className="wb-tab-rename"
-                        autoFocus
-                        value={renameDraft}
-                        size={Math.max(6, renameDraft.length + 1)}
-                        onClick={e => e.stopPropagation()}
-                        onChange={e => setRenameDraft(e.target.value)}
-                        onKeyDown={e => {
-                          e.stopPropagation();
-                          if (e.key === "Enter") {
-                            const next = renameDraft.trim();
-                            if (next) setTabs(prev => prev.map(x => (x.id === t.id ? { ...x, title: next } : x)));
-                            setRenamingId(null);
-                          } else if (e.key === "Escape") {
-                            setRenamingId(null);
-                          }
-                        }}
-                        onBlur={() => {
-                          const next = renameDraft.trim();
-                          if (next) setTabs(prev => prev.map(x => (x.id === t.id ? { ...x, title: next } : x)));
-                          setRenamingId(null);
-                        }}
-                      />
-                    ) : (
-                      <span className="wb-tab-label">{t.title}</span>
-                    )}
-                    <button
-                      type="button"
-                      className="wb-tab-close"
-                      aria-label={`Close ${t.title}`}
-                      title="Kill terminal"
-                      onClick={e => { e.stopPropagation(); void killTab(t.id); }}
-                    >
-                      ×
-                    </button>
-                  </div>
-                );
-              })}
-              </div>
-              ))}
-
-              <div className="wb-new-group">
-                <button
-                  type="button"
-                  className="wb-icon-btn"
-                  title={`New terminal in ${shortCwd(defaultCwd) || activeProjectName || "home"}`}
-                  onClick={() => addTab()}
-                >
-                  +
-                </button>
-                {profiles.length > 1 && (
-                  <div className="wb-menu-wrap">
-                    <button
-                      type="button"
-                      className="wb-icon-btn wb-caret-btn"
-                      title="Launch profile (PowerShell, CMD, Git Bash…)"
-                      aria-expanded={profileMenuOpen}
-                      onClick={() => { setProfileMenuOpen(v => !v); setCwdMenuOpen(false); }}
-                    >
-                      ▾
-                    </button>
-                    {profileMenuOpen && (
-                      <div className="wb-popover">
-                        <div className="wb-popover-head">Shell profile</div>
-                        {profiles.map(p => (
-                          <button key={p.key} type="button" onClick={() => addTab({ profile: p })}>
-                            <span>&gt;_ {p.label}</span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
+            <>
+            <div className="workbench-tabs" role={showList ? undefined : "tablist"} aria-label={showList ? undefined : "Workbench terminal sessions"}>
+              {!showList && tabs.map(t => terminalEntry(t, false))}
             </div>
+            <div className="wb-new-group">
+              <button
+                type="button"
+                className="wb-icon-btn"
+                title={`New terminal in ${shortCwd(defaultCwd) || activeProjectName || "home"}`}
+                onClick={() => addTab()}
+              >
+                +
+              </button>
+              {profiles.length > 1 && (
+                <div className="wb-menu-wrap">
+                  <button
+                    type="button"
+                    className="wb-icon-btn wb-caret-btn"
+                    title="Launch profile (PowerShell, CMD, Git Bash…)"
+                    aria-expanded={profileMenuOpen}
+                    onClick={() => { setProfileMenuOpen(v => !v); setCwdMenuOpen(false); }}
+                  >
+                    ▾
+                  </button>
+                  {profileMenuOpen && (
+                    <div className="wb-popover">
+                      <div className="wb-popover-head">Shell profile</div>
+                      {profiles.map(p => (
+                        <button key={p.key} type="button" onClick={() => addTab({ profile: p })}>
+                          <span>&gt;_ {p.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+            </>
           ) : (
             <div className="workbench-minimized-meta">
               <span className="wb-status-pill">
@@ -770,45 +777,51 @@ export function WorkbenchTerminal({
       </div>
 
       {/* Terminal body: always kept mounted when tabs exist so minimizing never destroys sessions */}
-      <div
-        ref={body}
-        className="workbench-body"
-        style={{ display: open ? "flex" : "none" }}
-        onKeyDown={e => { if (isSplitShortcut(e)) { e.preventDefault(); splitActive("right"); } }}
-      >
-        {tabs.map(t => (
-          <WorkbenchTerminalSession
-            key={`${t.id}:${t.generation}`}
-            tab={t}
-            rect={shown[t.id]}
-            visible={groupPanes.includes(t.id)}
-            active={activeTab?.id === t.id}
-            split={groupPanes.length > 1}
-            panelOpen={open}
-            projectId={activeProjectId}
-            clearSeq={clearSeq}
-            onMeta={handleTabMeta}
-            onFocus={setActiveId}
-          />
-        ))}
-        {dividers.map(d => (
-          <div
-            key={d.path}
-            className={`wb-divider ${d.dir}`}
-            role="separator"
-            aria-orientation={d.dir === "right" ? "vertical" : "horizontal"}
-            title="Drag to resize · double-click for equal halves"
-            style={d.dir === "right"
-              ? { left: percent(d.at), top: percent(d.area.top), height: percent(d.area.height) }
-              : { top: percent(d.at), left: percent(d.area.left), width: percent(d.area.width) }}
-            onPointerDown={e => startDividerDrag(e, d)}
-            onDoubleClick={() => setRatio(d.path, 0.5)}
-          />
-        ))}
-        {tabs.length === 0 && (
-          <div className="wb-empty">
-            <span>No Workbench terminal running.</span>
-            <button type="button" className="primary" onClick={() => addTab()}>+ Open Terminal</button>
+      <div className="workbench-main" style={{ display: open ? "flex" : "none" }}>
+        <div
+          ref={body}
+          className="workbench-body"
+          onKeyDown={e => { if (isSplitShortcut(e)) { e.preventDefault(); splitActive("right"); } }}
+        >
+          {tabs.map(t => (
+            <WorkbenchTerminalSession
+              key={`${t.id}:${t.generation}`}
+              tab={t}
+              rect={shown[t.id]}
+              visible={groupPanes.includes(t.id)}
+              active={activeTab?.id === t.id}
+              split={groupPanes.length > 1}
+              panelOpen={open}
+              projectId={activeProjectId}
+              clearSeq={clearSeq}
+              onMeta={handleTabMeta}
+              onFocus={setActiveId}
+            />
+          ))}
+          {dividers.map(d => (
+            <div
+              key={d.path}
+              className={`wb-divider ${d.dir}`}
+              role="separator"
+              aria-orientation={d.dir === "right" ? "vertical" : "horizontal"}
+              title="Drag to resize · double-click for equal halves"
+              style={d.dir === "right"
+                ? { left: percent(d.at), top: percent(d.area.top), height: percent(d.area.height) }
+                : { top: percent(d.at), left: percent(d.area.left), width: percent(d.area.width) }}
+              onPointerDown={e => startDividerDrag(e, d)}
+              onDoubleClick={() => setRatio(d.path, 0.5)}
+            />
+          ))}
+          {tabs.length === 0 && (
+            <div className="wb-empty">
+              <span>No Workbench terminal running.</span>
+              <button type="button" className="primary" onClick={() => addTab()}>+ Open Terminal</button>
+            </div>
+          )}
+        </div>
+        {showList && (
+          <div className="wb-list" role="tablist" aria-orientation="vertical" aria-label="Workbench terminal sessions">
+            {tabsByGroup.flatMap(group => group.map((t, n) => terminalEntry(t, true, branchOf(n, group.length))))}
           </div>
         )}
       </div>
