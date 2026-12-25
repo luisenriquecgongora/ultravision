@@ -36,22 +36,51 @@ import {
   WorkbenchStatus,
   WorkbenchTab,
 } from "./workbenchState";
+import {
+  groupsFor,
+  isSplitShortcut,
+  layoutOf,
+  leaves,
+  paneAfterClose,
+  parseSavedLayout,
+  resizeSplit,
+  splitPane,
+  WORKBENCH_LAYOUT_KEY,
+  type Divider,
+  type Rect,
+  type SplitDirection,
+  type SplitNode,
+} from "./workbenchSplit";
+
+const percent = (n: number) => `${n * 100}%`;
 
 /** Single mounted xterm.js instance for a Workbench tab. Stays mounted while minimized so shells never flicker or lose output. */
 function WorkbenchTerminalSession({
   tab,
+  rect,
+  visible,
   active,
+  split,
   panelOpen,
   projectId,
   clearSeq,
   onMeta,
+  onFocus,
 }: {
   tab: WorkbenchTab;
+  /** Its pane inside the Workbench body. */
+  rect: Rect;
+  /** Its group is on screen. */
+  visible: boolean;
+  /** It is the pane that takes the keyboard and the toolbar's actions. */
   active: boolean;
+  /** Other panes are on screen beside it. */
+  split: boolean;
   panelOpen: boolean;
   projectId: string | null;
   clearSeq: number;
   onMeta: (id: string, patch: { status?: WorkbenchStatus; cwd?: string }) => void;
+  onFocus: (id: string) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const fitRef = useRef<FitAddon | null>(null);
@@ -102,7 +131,7 @@ function WorkbenchTerminalSession({
 
     term.attachCustomKeyEventHandler(e => {
       // Allow Ctrl+` to bubble up so VS Code toggle shortcut always works even while focused in terminal.
-      if (isWorkbenchToggleShortcut(e)) return false;
+      if (isWorkbenchToggleShortcut(e) || isSplitShortcut(e)) return false;
       return clipboardKey(e, term.hasSelection()) === null;
     });
 
@@ -222,15 +251,15 @@ function WorkbenchTerminalSession({
     };
   }, [tab.id, tab.generation]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Re-fit and focus immediately whenever this tab becomes visible or the Workbench expands.
+  // Re-fit immediately whenever this pane becomes visible or the Workbench expands, and focus the active one.
   useEffect(() => {
-    if (!active || !panelOpen) return;
+    if (!visible || !panelOpen) return;
     const raf = requestAnimationFrame(() => {
       try { fitRef.current?.fit(); } catch { /* ignore */ }
-      termRef.current?.focus();
+      if (active) termRef.current?.focus();
     });
     return () => cancelAnimationFrame(raf);
-  }, [active, panelOpen]);
+  }, [visible, active, panelOpen]);
 
   useEffect(() => {
     if (clearSeq > 0 && active) termRef.current?.clear();
@@ -238,10 +267,14 @@ function WorkbenchTerminalSession({
 
   return (
     <div
-      ref={host}
-      className={`wb-term-host ${active ? "active" : ""}`}
-      aria-hidden={!active}
-    />
+      className={`wb-pane ${visible ? "visible" : ""} ${split && active ? "focused" : ""}`}
+      style={{ left: percent(rect.left), top: percent(rect.top), width: percent(rect.width), height: percent(rect.height) }}
+      aria-hidden={!visible}
+      aria-label={tab.title}
+      onFocusCapture={() => onFocus(tab.id)}
+    >
+      <div ref={host} className="wb-term-host" />
+    </div>
   );
 }
 
@@ -281,7 +314,9 @@ export function WorkbenchTerminal({
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [clearSeq, setClearSeq] = useState(0);
+  const [layouts, setLayouts] = useState<SplitNode[]>([]);
   const hydrated = useRef(false);
+  const body = useRef<HTMLDivElement>(null);
 
   const defaultCwd = projectPaths[0] || "";
   const defaultProfile = profiles[0] || { key: "default", label: "Shell", argv: [] };
@@ -300,6 +335,14 @@ export function WorkbenchTerminal({
     try { localStorage.setItem(WORKBENCH_TABS_KEY, serializeWorkbenchTabs(tabs)); } catch { /* ignore */ }
   }, [tabs]);
 
+  // One group per tab strip entry; every terminal is in exactly one.
+  const groups = useMemo(() => groupsFor(layouts, tabs.map(t => t.id)), [layouts, tabs]);
+
+  useEffect(() => {
+    if (!hydrated.current) return;
+    try { localStorage.setItem(WORKBENCH_LAYOUT_KEY, JSON.stringify(groups)); } catch { /* ignore */ }
+  }, [groups]);
+
   // Load shell profiles and reconnect any running daemon Workbench sessions once on mount.
   useEffect(() => {
     let live = true;
@@ -313,6 +356,7 @@ export function WorkbenchTerminal({
         hydrated.current = true;
         if (initial.length > 0) {
           setTabs(initial);
+          try { setLayouts(parseSavedLayout(localStorage.getItem(WORKBENCH_LAYOUT_KEY))); } catch { /* ignore */ }
           setActiveId(prev => prev ?? initial[0].id);
         }
       })
@@ -407,9 +451,10 @@ export function WorkbenchTerminal({
 
   const killTab = async (id: string) => {
     await api.terminalClose(id).catch(() => {});
+    const neighbour = activeId === id ? paneAfterClose(groups, id) : null;
     setTabs(prev => {
       const res = closeWorkbenchTab(prev, activeId, id);
-      setActiveId(res.activeId);
+      setActiveId(neighbour ?? res.activeId);
       if (res.tabs.length === 0) {
         setOpen(false);
         setMaximized(false);
@@ -423,6 +468,52 @@ export function WorkbenchTerminal({
   };
 
   const activeTab = useMemo(() => tabs.find(t => t.id === activeId) || tabs[0] || null, [tabs, activeId]);
+  const activeGroup = groups.find(g => activeTab && leaves(g).includes(activeTab.id)) ?? null;
+  const shown = useMemo(() => {
+    const panes: Record<string, Rect> = {};
+    for (const g of groups) Object.assign(panes, layoutOf(g).panes);
+    return panes;
+  }, [groups]);
+  const groupPanes = activeGroup === null ? [] : leaves(activeGroup);
+  const dividers = activeGroup === null ? [] : layoutOf(activeGroup).dividers;
+  const tabsByGroup = groups.map(g => leaves(g).flatMap(id => tabs.find(t => t.id === id) ?? []));
+
+  /** Opens a terminal beside or below the active one, in the same folder and shell. */
+  const splitActive = (dir: SplitDirection) => {
+    if (!activeTab) return;
+    const id = makeWorkbenchId(tabs);
+    const label = profiles.find(p => p.key === activeTab.shellProfile)?.label ?? defaultProfile.label;
+    setTabs([...tabs, { id, title: defaultTabTitle(label, tabs), cwd: activeTab.cwd, shellProfile: activeTab.shellProfile, status: "connecting", generation: 0 }]);
+    setLayouts(groups.map(g => splitPane(g, activeTab.id, id, dir)));
+    setActiveId(id);
+  };
+
+  const setRatio = (path: string, ratio: number) => {
+    if (!activeTab) return;
+    const inGroup = activeTab.id;
+    setLayouts(prev => prev.map(g => (leaves(g).includes(inGroup) ? resizeSplit(g, path, ratio) : g)));
+  };
+
+  const startDividerDrag = (e: React.PointerEvent<HTMLDivElement>, d: Divider) => {
+    e.preventDefault();
+    const box = body.current?.getBoundingClientRect();
+    if (!box) return;
+    const bar = e.currentTarget;
+    bar.setPointerCapture(e.pointerId); // keeps the drag when the pointer crosses a terminal
+    const onMove = (ev: PointerEvent) => {
+      const at = d.dir === "right" ? (ev.clientX - box.left) / box.width : (ev.clientY - box.top) / box.height;
+      setRatio(d.path, d.dir === "right" ? (at - d.area.left) / d.area.width : (at - d.area.top) / d.area.height);
+    };
+    const stop = () => {
+      bar.removeEventListener("pointermove", onMove);
+      bar.removeEventListener("pointerup", stop);
+      bar.removeEventListener("pointercancel", stop);
+    };
+    bar.addEventListener("pointermove", onMove);
+    bar.addEventListener("pointerup", stop);
+    bar.addEventListener("pointercancel", stop);
+  };
+
   const runningCount = useMemo(() => tabs.filter(t => t.status === "running").length, [tabs]);
   const uniquePaths = useMemo(() => Array.from(new Set(projectPaths.filter(Boolean))), [projectPaths]);
 
@@ -464,7 +555,9 @@ export function WorkbenchTerminal({
 
           {open ? (
             <div className="workbench-tabs" role="tablist" aria-label="Workbench terminal sessions">
-              {tabs.map(t => {
+              {tabsByGroup.map(group => (
+              <div key={group[0].id} role="presentation" className={`wb-tab-group ${group.length > 1 ? "split" : ""}`}>
+              {group.map(t => {
                 const isActive = activeTab?.id === t.id;
                 return (
                   <div
@@ -516,6 +609,8 @@ export function WorkbenchTerminal({
                   </div>
                 );
               })}
+              </div>
+              ))}
 
               <div className="wb-new-group">
                 <button
@@ -598,6 +693,12 @@ export function WorkbenchTerminal({
           )}
           {open && activeTab && (
             <>
+              <button type="button" className="wb-action-btn" title="Open a terminal to the right of this one (Ctrl+Shift+5)" onClick={() => splitActive("right")}>
+                <svg className="wb-split-icon" viewBox="0 0 14 12" aria-hidden="true"><path d="M.5.5h13v11H.5zM7 .5v11" /></svg> Split right
+              </button>
+              <button type="button" className="wb-action-btn" title="Open a terminal below this one" onClick={() => splitActive("down")}>
+                <svg className="wb-split-icon" viewBox="0 0 14 12" aria-hidden="true"><path d="M.5.5h13v11H.5zM.5 6h13" /></svg> Split down
+              </button>
               {activeTab.status === "exited" || activeTab.status === "error" ? (
                 <button
                   type="button"
@@ -669,16 +770,39 @@ export function WorkbenchTerminal({
       </div>
 
       {/* Terminal body: always kept mounted when tabs exist so minimizing never destroys sessions */}
-      <div className="workbench-body" style={{ display: open ? "flex" : "none" }}>
+      <div
+        ref={body}
+        className="workbench-body"
+        style={{ display: open ? "flex" : "none" }}
+        onKeyDown={e => { if (isSplitShortcut(e)) { e.preventDefault(); splitActive("right"); } }}
+      >
         {tabs.map(t => (
           <WorkbenchTerminalSession
             key={`${t.id}:${t.generation}`}
             tab={t}
+            rect={shown[t.id]}
+            visible={groupPanes.includes(t.id)}
             active={activeTab?.id === t.id}
+            split={groupPanes.length > 1}
             panelOpen={open}
             projectId={activeProjectId}
             clearSeq={clearSeq}
             onMeta={handleTabMeta}
+            onFocus={setActiveId}
+          />
+        ))}
+        {dividers.map(d => (
+          <div
+            key={d.path}
+            className={`wb-divider ${d.dir}`}
+            role="separator"
+            aria-orientation={d.dir === "right" ? "vertical" : "horizontal"}
+            title="Drag to resize · double-click for equal halves"
+            style={d.dir === "right"
+              ? { left: percent(d.at), top: percent(d.area.top), height: percent(d.area.height) }
+              : { top: percent(d.at), left: percent(d.area.left), width: percent(d.area.width) }}
+            onPointerDown={e => startDividerDrag(e, d)}
+            onDoubleClick={() => setRatio(d.path, 0.5)}
           />
         ))}
         {tabs.length === 0 && (
