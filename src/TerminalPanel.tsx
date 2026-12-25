@@ -5,6 +5,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import { api } from "./api";
 import { Task } from "./types";
+import { acceptFileDrops } from "./terminalDrop";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { briefForOtherTicket, chunksAfterSnapshot, clipboardKey, createTerminalWriter, createWheelAccumulator, freeShell, handoffPrompt, handoffTarget, pasteHasText, defaultPromptMode, HARNESS_LAUNCHERS, lastHarness, launchKeystrokes, PROMPT_MODES, PromptMode, promptLaunchCommand, RESUME_LAUNCHERS, resumeCommand, startCommand, defaultHarnessKey, TERMINAL_OPTIONS, TerminalChunk, terminalWindowTitle, foldStoppedTerminal, wheelCellCoords, wheelReportSequence } from "./terminalState";
@@ -189,6 +190,13 @@ export function TerminalPanel({ task, onRunningChange, standalone = false, build
     // Capture phase on the outer element runs before xterm's own paste handler.
     term.element?.addEventListener("paste", onPaste, true);
 
+    const stopDrops = acceptFileDrops(el, {
+      save: (name, data) => api.saveDroppedFile(taskId, name, data),
+      // As a paste, so a harness that attaches pasted image paths can do so.
+      insert: text => { term.paste(text); term.focus(); },
+      report: setError,
+    });
+
     let disposed = false;
     let snapshotEnd: number | null = null;
     const pending: TerminalChunk[] = [];
@@ -242,6 +250,7 @@ export function TerminalPanel({ task, onRunningChange, standalone = false, build
 
     return () => {
       disposed = true;
+      stopDrops();
       writer.dispose();
       observer.disconnect();
       decset.dispose();
