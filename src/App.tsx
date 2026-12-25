@@ -4365,7 +4365,7 @@ export default function App() {
           <div className="modal mode-choice" role="dialog" aria-label="How will you use UltraVision?">
             <div className="mode-choice-head">
               <strong style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><BrandLogo size={22} /> How will you use UltraVision?</strong>
-              <span className="muted">Pick one to start. You can switch any time with the Light / Business / Advanced toggle in the top bar.</span>
+              <span className="muted">Pick one to start. You can switch any time from the mode menu in the title bar.</span>
             </div>
             <div className="mode-choice-cards">
               {MODE_CHOICES.map(c => (
