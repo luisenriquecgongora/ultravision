@@ -179,7 +179,7 @@ input:focus, select:focus, textarea:focus, button:focus { outline: 2px solid var
 .mono { font-family: var(--mono); }
 .muted { color: var(--muted); }
 .app { height: 100%; display: flex; flex-direction: column; overflow: hidden; }
-.topbar { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--panel); flex-shrink: 0; }
+.topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--panel); flex-shrink: 0; }
 .topbar button, .topbar select { flex-shrink: 0; white-space: nowrap; }
 .brand { display: flex; align-items: center; gap: 7px; font-weight: 700; letter-spacing: -0.015em; white-space: nowrap; flex-shrink: 0; }
 .brand-logo-svg { display: block; flex-shrink: 0; border-radius: 5px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); }
@@ -187,9 +187,14 @@ input:focus, select:focus, textarea:focus, button:focus { outline: 2px solid var
 .brand small { color: var(--muted); font-weight: 500; font-size: 11px; }
 .search { position: relative; flex: 1; max-width: 420px; }
 .search input { padding-left: 10px; background: var(--bg); }
-.topbar select { width: auto; min-width: 130px; }
-/* Four workspace views leave less room: the search box keeps a usable width before the rest does. */
-@media (max-width: 1600px) { .search { min-width: 140px; } .topbar select { max-width: 130px; } .topbar .brand small { display: none; } }
+/* Filters and More keep the bar to one row; a window too narrow even for that wraps instead of cutting the views off. */
+@media (max-width: 1600px) { .search { min-width: 140px; } .topbar .brand small { display: none; } }
+.topbar-menu { position: relative; flex-shrink: 0; }
+.topbar-menu > button.highlighted { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.topbar-menu-panel { position: absolute; top: calc(100% + 4px); left: 0; z-index: 60; display: grid; gap: 8px; min-width: 220px; padding: 10px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--panel); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25); }
+.topbar-menu-panel label { display: grid; gap: 4px; font-size: 11px; color: var(--muted); }
+.topbar-menu-panel select { width: 100%; }
+.topbar-menu-panel button { text-align: left; }
 .db-info { font-size: 11px; color: var(--muted); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .workspace-frame { flex: 1; min-height: 0; min-width: 0; display: flex; overflow: hidden; }
 .layout { min-height: 0; min-width: 0; flex: 1; display: grid; grid-template-columns: var(--rail-w, 180px) 1fr var(--detail-w, 390px); }

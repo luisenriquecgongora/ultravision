@@ -7,6 +7,7 @@ import { TerminalWindow } from "./TerminalWindow";
 import { taskIdFromWindowLabel } from "./terminalState";
 import { applyTheme, parseThemePreference, resolveDayPhaseForPref, resolveTheme, THEME_KEY } from "./theme";
 import { refuseStrayFileDrops } from "./terminalDrop";
+import { matchWindowTheme } from "./windowTheme";
 import "./styles.css";
 
 refuseStrayFileDrops(window);
@@ -16,7 +17,9 @@ try {
   const pref = parseThemePreference(localStorage.getItem(THEME_KEY));
   const systemDark = typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: dark)").matches;
   const now = new Date();
-  applyTheme(resolveTheme(pref, systemDark, now), document, resolveDayPhaseForPref(pref, now));
+  const theme = resolveTheme(pref, systemDark, now);
+  applyTheme(theme, document, resolveDayPhaseForPref(pref, now));
+  matchWindowTheme(pref, theme);
 } catch { /* fallback to light */ }
 
 window.addEventListener("error", (event) => {
