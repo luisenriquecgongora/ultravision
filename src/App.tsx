@@ -1323,6 +1323,10 @@ export default function App() {
   const { signals: boardSignals, tabs: boardTabSignals } = useBoardSignals(
     projects, terminalTails, workspaceView === "boards" && !allProjectsMode ? activeProject?.id : undefined,
   );
+  // Tab groups scroll on their own, so the selected tab can sit outside its group's visible part.
+  useEffect(() => {
+    document.querySelector(".project-tab-group .project-tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [activeProject?.id, allProjectsMode, boardPins]);
   // The board's Updates feed (db::board_activity) with unread marks kept on this device.
   const [feed, setFeed] = useState<ActivityItem[]>([]);
   const [feedOpen, setFeedOpen] = useState(false);
@@ -1474,6 +1478,7 @@ export default function App() {
             <div
               key={pj.id}
               role="button"
+              aria-current={isPjActive ? "true" : undefined}
               tabIndex={0}
               onKeyDown={e => {
                 if (e.target !== e.currentTarget) return;
