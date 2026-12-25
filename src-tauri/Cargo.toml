@@ -1,6 +1,6 @@
 [package]
 name = "jefecito"
-version = "0.26.0"
+version = "0.27.0"
 description = "UltraVision - local dev command board"
 authors = ["Oracliom"]
 edition = "2021"
