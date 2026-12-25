@@ -505,6 +505,52 @@ pub fn write_prompt(task_id: &str, content: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
+/// Largest file a terminal takes by drag and drop (it travels through the webview as base64).
+pub const MAX_DROP_BYTES: usize = 50 * 1024 * 1024;
+
+/// `name` as one safe file name: no folders, and no character a shell gives a meaning to.
+fn safe_file_name(name: &str) -> String {
+    let last = name.rsplit(['/', '\\']).next().unwrap_or("");
+    let safe: String = last.chars().map(|c| if c.is_alphanumeric() || matches!(c, '.' | '-' | '_') { c } else { '-' }).collect();
+    let safe = safe.trim_matches(['.', '-']);
+    // Keep the end: that is where the extension is.
+    let start = safe.chars().count().saturating_sub(100);
+    let safe: String = safe.chars().skip(start).collect();
+    if safe.is_empty() { "file".into() } else { safe }
+}
+
+/// Saves a copy of a file dropped on a terminal, in `drops/<id>` beside the database, and returns
+/// its path. A copy never replaces an earlier one: the second `a.png` becomes `2-a.png`.
+pub fn save_dropped_file(id: &str, name: &str, b64: &str) -> Result<PathBuf, String> {
+    let db = crate::db::db_path();
+    let base = db.parent().map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
+    save_drop_in(&base, id, name, b64)
+}
+
+fn save_drop_in(base: &Path, id: &str, name: &str, b64: &str) -> Result<PathBuf, String> {
+    use base64::Engine;
+    use std::io::Write;
+    if b64.len() / 4 * 3 > MAX_DROP_BYTES + 3 {
+        return Err(format!("{name} is larger than {} MB", MAX_DROP_BYTES / 1_048_576));
+    }
+    let data = base64::engine::general_purpose::STANDARD.decode(b64).map_err(|e| format!("could not read {name}: {e}"))?;
+    let dir = base.join("drops").join(safe_file_name(id));
+    std::fs::create_dir_all(&dir).map_err(|e| format!("could not create {}: {e}", dir.display()))?;
+    let safe = safe_file_name(name);
+    for n in 1..10_000 {
+        let path = dir.join(if n == 1 { safe.clone() } else { format!("{n}-{safe}") });
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(mut f) => {
+                f.write_all(&data).map_err(|e| format!("could not write {}: {e}", path.display()))?;
+                return Ok(path);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("could not write {}: {e}", path.display())),
+        }
+    }
+    Err(format!("too many files named {safe}"))
+}
+
 fn on_path(exe: &str) -> bool {
     std::env::var_os("PATH")
         .map(|p| std::env::split_paths(&p).any(|d| d.join(exe).is_file()))
@@ -1471,6 +1517,31 @@ mod tests {
         assert_eq!(pick_shell(None, true, false, None)[0], "powershell.exe");
         assert_eq!(pick_shell(Some(" ".into()), false, false, Some("/bin/zsh".into())), vec!["/bin/zsh"]);
         assert_eq!(pick_shell(None, false, false, None), vec!["/bin/bash"]);
+    }
+
+    #[test]
+    fn dropped_file_names_are_safe_to_type_into_a_shell() {
+        assert_eq!(safe_file_name("photo 1.png"), "photo-1.png");
+        assert_eq!(safe_file_name("../../evil.sh"), "evil.sh");
+        assert_eq!(safe_file_name("..\\..\\evil.ps1"), "evil.ps1");
+        assert_eq!(safe_file_name("a$(calc)`;\"'&|.txt"), "a--calc-------.txt");
+        assert_eq!(safe_file_name("żółw.txt"), "żółw.txt");
+        assert_eq!(safe_file_name(".."), "file");
+        let long = safe_file_name(&format!("{}.png", "x".repeat(300)));
+        assert!(long.ends_with(".png") && long.len() == 100);
+    }
+
+    #[test]
+    fn dropped_files_are_copied_and_never_replaced() {
+        let base = std::env::temp_dir().join(format!("jefecito_drops_{}", uuid::Uuid::new_v4().simple()));
+        let id = "JEF-1A2B";
+        let a = save_drop_in(&base, id, "note.txt", "aGk=").unwrap();
+        let b = save_drop_in(&base, id, "note.txt", "").unwrap();
+        assert_eq!(std::fs::read(&a).unwrap(), b"hi");
+        assert_eq!(b.file_name().unwrap(), "2-note.txt");
+        assert_eq!(a.parent().unwrap().file_name().unwrap(), id);
+        assert!(save_drop_in(&base, id, "bad.txt", "not base64!").is_err());
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
