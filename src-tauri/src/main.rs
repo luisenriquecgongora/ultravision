@@ -16,6 +16,7 @@ mod workspace;
 mod health;
 mod security;
 mod skills;
+mod updates;
 
 use db::{BoardStats, GateCheckResult, PlanComment, Project, ProjectInput, StepPatch, Task, TaskApproval, TaskEvent, TaskInput, TaskPatch, TaskPlan, TaskStep};
 use serde::Serialize;
@@ -679,6 +680,24 @@ async fn system_health() -> Result<health::SystemHealth, ApiError> {
     run_blocking(|| Ok(health::check())).await
 }
 
+/// Is a newer release out? Asked at start and every few hours by the top bar.
+#[tauri::command]
+async fn check_for_update() -> Result<updates::UpdateInfo, ApiError> {
+    run_blocking(|| updates::check().map_err(Into::into)).await
+}
+
+/// Downloads and verifies the newest installer, starts it and closes the app so it can be replaced.
+#[tauri::command]
+async fn install_update(app: tauri::AppHandle) -> Result<(), ApiError> {
+    run_blocking(|| {
+        let installer = updates::download()?;
+        logger::info("update", &format!("starting {}", installer.display()));
+        updates::start_installer(&installer).map_err(Into::into)
+    }).await?;
+    app.exit(0);
+    Ok(())
+}
+
 #[tauri::command]
 async fn data_stamp() -> Result<String, ApiError> {
     run_blocking(|| db::data_stamp().map_err(Into::into)).await
@@ -1045,6 +1064,8 @@ fn main() {
             curiosity_today,
             accept_proposal,
             system_health,
+            check_for_update,
+            install_update,
             security_alerts,
             project_skills,
             list_task_screens,

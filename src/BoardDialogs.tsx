@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import type { Project } from "./types";
 
 /** Dialogs for closing a board and opening it again (closedBoards.ts). */
-function BoardDialog({ label, onCancel, children }: { label: string; onCancel: () => void; children: ReactNode }) {
+export function BoardDialog({ label, onCancel, children }: { label: string; onCancel: () => void; children: ReactNode }) {
   return (
     <div className="palette-overlay" style={{ zIndex: 70 }} onClick={onCancel} onKeyDown={e => { if (e.key === "Escape") onCancel(); }}>
       <div className="modal board-dialog" role="dialog" aria-modal="true" aria-label={label} onClick={e => e.stopPropagation()}>
