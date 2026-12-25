@@ -688,15 +688,16 @@ async fn check_for_update() -> Result<updates::UpdateInfo, ApiError> {
     run_blocking(|| updates::check().map_err(Into::into)).await
 }
 
-/// Downloads and verifies the newest installer, starts it and closes the app so it can be replaced.
+/// Downloads, verifies and runs the newest installer, then restarts the app as the new version.
 #[tauri::command]
 async fn install_update(app: tauri::AppHandle) -> Result<(), ApiError> {
     run_blocking(|| {
         let installer = updates::download()?;
-        logger::info("update", &format!("starting {}", installer.display()));
-        updates::start_installer(&installer).map_err(Into::into)
+        logger::info("update", &format!("installing {}", installer.display()));
+        updates::install(&installer).map_err(Into::into)
     }).await?;
-    app.exit(0);
+    logger::info("update", "installed; restarting");
+    app.request_restart();
     Ok(())
 }
 
@@ -957,6 +958,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             logger::info("lifecycle", "Tauri setup hook started, launching API server...");
+            updates::remove_old_version();
             api::start_server();
             terminal::start(app.handle().clone());
             // Windows: the page draws the title bar and its menus (src/TitleBar.tsx, src/appMenu.ts).
