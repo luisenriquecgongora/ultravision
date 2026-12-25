@@ -45,6 +45,8 @@ import { GraphMode, GraphView } from "./GraphView";
 import { EpicPanel } from "./EpicPanel";
 import { StepsPanel } from "./StepsPanel";
 import { ColumnPanel } from "./ColumnPanel";
+import { BoardTabSignal, useBoardSignals } from "./BoardTabSignal";
+import { terminalsOnBoard } from "./boardSignals";
 import { ResearchPanel } from "./ResearchPanel";
 import { TrashPanel } from "./TrashPanel";
 import { SHOW_UNDERGROUND_KEY, shownProjects, undergroundCount } from "./underground";
@@ -1317,6 +1319,10 @@ export default function App() {
     const t = setInterval(load, 120_000);
     return () => { live = false; clearInterval(t); };
   }, [activeProject?.id, boardView]); // eslint-disable-line
+  // Every board tab's terminal count and attention dot; the board on screen counts as viewed.
+  const { signals: boardSignals, tabs: boardTabSignals } = useBoardSignals(
+    projects, terminalTails, workspaceView === "boards" && !allProjectsMode ? activeProject?.id : undefined,
+  );
   // The board's Updates feed (db::board_activity) with unread marks kept on this device.
   const [feed, setFeed] = useState<ActivityItem[]>([]);
   const [feedOpen, setFeedOpen] = useState(false);
@@ -1528,7 +1534,7 @@ export default function App() {
               onClick={() => { if (renamingTabId !== pj.id) { setAllProjectsMode(false); switchProject(pj.id); } }}
               onDoubleClick={() => { tabRenameCancelled.current = false; setRenamingTabId(pj.id); setTabNameDraft(pj.name); }}
               onContextMenu={e => { e.preventDefault(); setTabContextMenu({ x:e.clientX, y:e.clientY, projectId:pj.id }); }}
-              title={`${pj.name}\nPrefix: ${pj.ticketPrefix || "ULT"}-*\nPrimary: ${pj.primaryPath || "(none)"}\nDrag left or right to reorder • Double-click to rename • Right-click for options`}
+              title={`${pj.name}\nPrefix: ${pj.ticketPrefix || "ULT"}-*\nPrimary: ${pj.primaryPath || "(none)"}${boardTabSignals[pj.id]?.summary ? `\n${boardTabSignals[pj.id].summary}` : ""}\nDrag left or right to reorder • Double-click to rename • Right-click for options`}
             >
               <span className="tab-icon" aria-label={boardPins[pj.id] ? `Pinned ${boardPins[pj.id]}` : undefined}>{boardPins[pj.id] ? "📌" : "📁"}</span>
               {renamingTabId === pj.id ? (
@@ -1559,6 +1565,7 @@ export default function App() {
                 <span className="tab-title">{pj.name}</span>
               )}
               {isPjActive && <span className="tab-badge">{stats.total}</span>}
+              <BoardTabSignal signal={boardTabSignals[pj.id]} />
               {isPjActive && (
                 <span
                   className="tab-dots"
@@ -1788,7 +1795,7 @@ export default function App() {
             ["epics", "Epics", railCounts.epics, "Feature rollups and child task progress"],
             ["tasks", "Tasks", railCounts.tasks, "All open tickets (switch between Board, List and Office 3D in header)"],
             ["delivery", "Delivery", null, "In flight, promotion matrix, and commit graph across repos"],
-            ["hq", "HQ 3D", liveWorkersOnBoard(projectTasks.map(t => t.id), runningTerminals, Object.keys(terminalTails)), "3D voxel building of all boards (floors) and live agents (desks). The count is this board's workers"],
+            ["hq", "HQ 3D", liveWorkersOnBoard([...projectTasks.map(t => t.id), ...terminalsOnBoard(boardSignals, activeProject?.id)], runningTerminals, Object.keys(terminalTails)), "3D voxel building of all boards (floors) and live agents (desks). The count is this board's workers"],
           ] as const).filter(([k]) => (k !== "epics" || feat("epics")) && (k !== "delivery" || feat("git")) && (k !== "hq" || feat("terminal"))).map(([k, label, count, hint]) => (
             <button
               key={k}
