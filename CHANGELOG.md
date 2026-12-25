@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.23.0](https://github.com/luisenriquecgongora/ultravision/compare/v0.22.0...v0.23.0) (2026-12-25)
+
+
+### Features
+
+* **db:** add the board terminal ticket ([9e56e93](https://github.com/luisenriquecgongora/ultravision/commit/9e56e937d04676470204380276a1250c4ac71920))
+* **db:** let boards be closed and reopened ([4e6606b](https://github.com/luisenriquecgongora/ultravision/commit/4e6606b4442900adcf358bd98649490d7c49906d))
+* **ui:** add closed board helpers and dialogs ([d4e3e86](https://github.com/luisenriquecgongora/ultravision/commit/d4e3e8622fc15a264d1eaba30cf48f61df86c3ca))
+* **ui:** add the board terminal ([886c91b](https://github.com/luisenriquecgongora/ultravision/commit/886c91b72654f11e591f0bfb11263ce1cef0b8d3))
+* **ui:** add the board terminal panel ([7e9fd09](https://github.com/luisenriquecgongora/ultravision/commit/7e9fd09f690c747d08fe8fae3fa0efe0d2fc149f))
+* **ui:** add the terminals view ([63df29a](https://github.com/luisenriquecgongora/ultravision/commit/63df29a3459b20a3021450653b58bda5f4704f91))
+* **ui:** terminals view and closing boards ([3c23d9e](https://github.com/luisenriquecgongora/ultravision/commit/3c23d9e5604d6a357d126a103e7a1b2fabe32175))
+* **ui:** wire closed boards and terminals view ([6a1fb71](https://github.com/luisenriquecgongora/ultravision/commit/6a1fb71eac7abb1f42f85beeefee1589bc82e9bf))
+
+
+### Bug Fixes
+
+* **ui:** close column panel when board changes ([f5771ef](https://github.com/luisenriquecgongora/ultravision/commit/f5771efa7101791379cd2284fe748b65246b61f3))
+* **ui:** correct note command in column brief ([b27f23c](https://github.com/luisenriquecgongora/ultravision/commit/b27f23c09f854b1b5f3e41ff7460d6ec688301e4))
+* **ui:** resend terminal size when shown again ([48ae695](https://github.com/luisenriquecgongora/ultravision/commit/48ae6951ce94b4890aecf1d1d677a0009355a5d7))
+
 ## [0.22.0](https://github.com/luisenriquecgongora/ultravision/compare/v0.21.0...v0.22.0) (2026-12-25)
 
 
