@@ -523,6 +523,12 @@ fn write_ticket_prompt(task_id: String, content: String) -> Result<String, ApiEr
     terminal::write_prompt(&task_id, &content).map(|p| p.to_string_lossy().to_string()).map_err(Into::into)
 }
 
+/// Copies a file dropped on a terminal beside the database and returns the copy's path.
+#[tauri::command]
+async fn save_dropped_file(task_id: String, name: String, data: String) -> Result<String, ApiError> {
+    run_blocking(move || terminal::save_dropped_file(&task_id, &name, &data).map(|p| p.to_string_lossy().to_string()).map_err(ApiError::from)).await
+}
+
 /// Last `lines` readable lines and the state (working/waiting/plan/idle) of every running terminal.
 #[tauri::command]
 fn terminal_tails(lines: usize) -> std::collections::HashMap<String, terminal::TerminalTail> {
@@ -1011,6 +1017,7 @@ fn main() {
             restore_candidates,
             open_terminal_window,
             write_ticket_prompt,
+            save_dropped_file,
             terminal_tails,
             list_local_models,
             list_emiliano_models,

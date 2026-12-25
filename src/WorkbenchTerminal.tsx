@@ -6,6 +6,7 @@ import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebglAddon } from "@xterm/addon-webgl";
 import "@xterm/xterm/css/xterm.css";
 import { api } from "./api";
+import { acceptFileDrops } from "./terminalDrop";
 import type { ShellProfile } from "./types";
 import {
   chunksAfterSnapshot,
@@ -146,6 +147,12 @@ function WorkbenchTerminalSession({
     };
     term.element?.addEventListener("paste", onPaste, true);
 
+    const stopDrops = acceptFileDrops(el, {
+      save: (name, data) => api.saveDroppedFile(sid, name, data),
+      insert: text => { term.paste(text); term.focus(); },
+      report: message => { if (message) term.write(`\r\n\x1b[31m[${message}]\x1b[0m\r\n`); },
+    });
+
     let disposed = false;
     let snapshotEnd: number | null = null;
     const pending: TerminalChunk[] = [];
@@ -198,6 +205,7 @@ function WorkbenchTerminalSession({
 
     return () => {
       disposed = true;
+      stopDrops();
       writer.dispose();
       observer.disconnect();
       term.element?.removeEventListener("paste", onPaste, true);

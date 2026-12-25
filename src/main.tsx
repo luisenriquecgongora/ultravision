@@ -6,7 +6,10 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { TerminalWindow } from "./TerminalWindow";
 import { taskIdFromWindowLabel } from "./terminalState";
 import { applyTheme, parseThemePreference, resolveDayPhaseForPref, resolveTheme, THEME_KEY } from "./theme";
+import { refuseStrayFileDrops } from "./terminalDrop";
 import "./styles.css";
+
+refuseStrayFileDrops(window);
 
 // Apply the saved light/dark/live theme before first paint (covers main and standalone terminal windows).
 try {

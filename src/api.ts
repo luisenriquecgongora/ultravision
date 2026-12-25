@@ -155,6 +155,7 @@ export const api = {
   setProjectBoard: (id: string, preset: string, disabledFeatures: string[]) => invoke<import("./types").Project | null>("set_project_board", { id, preset, disabledFeatures }),
   setProjectTerminalPreview: (id: string, lines: number) => invoke<import("./types").Project | null>("set_project_terminal_preview", { id, lines }),
   openTerminalWindow: (taskId: string, title: string) => invoke<void>("open_terminal_window", { taskId, title }),
+  saveDroppedFile: (taskId: string, name: string, data: string) => invoke<string>("save_dropped_file", { taskId, name, data }),
   writeTicketPrompt: (taskId: string, content: string) => invoke<string>("write_ticket_prompt", { taskId, content }),
   harnessStart: (taskId: string, harness: string, cwd: string, sessionId?: string) =>
     invoke<import("./terminalState").HarnessSession>("harness_start", { taskId, harness, cwd, sessionId: sessionId || null }),

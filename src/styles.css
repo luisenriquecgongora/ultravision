@@ -2799,3 +2799,6 @@ button.pr-chip:hover { filter: brightness(.95); text-decoration: underline; }
 .board-dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .board-dialog-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 50vh; overflow-y: auto; }
 .board-dialog-list button { width: 100%; text-align: left; }
+
+/* A terminal while a file is dragged over it (terminalDrop.ts) */
+.terminal-host.drop-target, .wb-term-host.drop-target { outline: 2px dashed var(--accent); outline-offset: -3px; }
