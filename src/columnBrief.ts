@@ -62,7 +62,7 @@ export function columnBrief(columnTicket: Task, columnLabel: string, summary: Co
     "",
     "For each ticket, in this order:",
     `1. Read it: ultravision show <ID>  (plan:  ultravision plan <ID> --raw;  steps:  ultravision step list <ID>)`,
-    "2. Review the change: the diff against its base, the acceptance criteria, and the CI checks. Fix small problems on the ticket's branch; if it needs real work, leave a note (ultravision note <ID> \"...\") and move on.",
+    "2. Review the change: the diff against its base, the acceptance criteria, and the CI checks. Fix small problems on the ticket's branch; if it needs real work, leave a note (ultravision note <ID> --append --note \"...\") and move on.",
     `3. When it is ready, request the merge gate:  ultravision gate request <ID> --gate merge_prod --branch ${target} --summary "what changed + how it was verified"`,
     `4. STOP for that ticket until a person approves it in the column panel. Check:  ultravision gate check <ID> --branch ${target}`,
     "5. Only after it is approved: merge the PR (no force-push, no history rewrite), then move the ticket on and note the merge commit.",
