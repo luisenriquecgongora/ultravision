@@ -150,6 +150,7 @@ export const api = {
   listColumnTerminals: (projectId: string) => invoke<{ statusKey: string; taskId: string }[]>("list_column_terminals", { projectId }),
   /** A person accepts an agent's research proposal: it becomes an ordinary task. */
   acceptProposal: (id: string) => invoke<import("./types").Task | null>("accept_proposal", { id }),
+  setProjectClosed: (id: string, closed: boolean) => invoke<import("./types").Project | null>("set_project_closed", { id, closed }),
   setProjectHidden: (id: string, hidden: boolean) => invoke<import("./types").Project | null>("set_project_hidden", { id, hidden }),
   setProjectBoard: (id: string, preset: string, disabledFeatures: string[]) => invoke<import("./types").Project | null>("set_project_board", { id, preset, disabledFeatures }),
   setProjectTerminalPreview: (id: string, lines: number) => invoke<import("./types").Project | null>("set_project_terminal_preview", { id, lines }),

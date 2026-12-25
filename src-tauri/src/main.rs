@@ -606,6 +606,11 @@ async fn accept_proposal(id: String) -> Result<Option<Task>, ApiError> {
 }
 
 #[tauri::command]
+async fn set_project_closed(id: String, closed: bool) -> Result<Option<Project>, ApiError> {
+    run_blocking(move || db::set_project_closed(&id, closed).map_err(|e| ApiError { message: e })).await
+}
+
+#[tauri::command]
 async fn set_project_hidden(id: String, hidden: bool) -> Result<Option<Project>, ApiError> {
     run_blocking(move || db::set_project_hidden(&id, hidden).map_err(Into::into)).await
 }
@@ -878,6 +883,9 @@ fn main() {
             let file = SubmenuBuilder::new(app, "File")
                 .text("new_project", "New Project...")
                 .text("open_project_dialog", "Open/Switch Project...")
+                .text("open_closed_board", "Open Closed Board...")
+                .text("close_board", "Close Board")
+                .separator()
                 .text("rename_project", "Rename Project...")
                 .text("project_paths", "Project Paths / Location...")
                 .separator()
@@ -894,6 +902,7 @@ fn main() {
                 .text("view_board", "Tasks (Board)")
                 .text("view_list", "Tasks (List)")
                 .text("view_graph", "Delivery (Graph)")
+                .text("view_terminals", "Open Terminals (all boards)")
                 .separator()
                 .text("view_archive", "Archive")
                 .build()?;
@@ -1016,6 +1025,7 @@ fn main() {
             set_project_terminal_preview,
             set_project_board,
             set_project_hidden,
+            set_project_closed,
             set_project_curiosity,
             column_ticket,
             board_ticket,
