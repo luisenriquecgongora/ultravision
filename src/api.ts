@@ -97,6 +97,7 @@ export const api = {
     invoke<import("./types").Deployment>("mark_deployed", { projectId, repo, environment, rev, note }),
   ticketTrace: (taskId: string) => invoke<import("./types").TicketTrace>("ticket_trace", { taskId }),
   logFromUi: (level: string, message: string, context?: string) => invoke<void>("log_from_ui", { level, message, context }),
+  quitApp: () => invoke<void>("quit_app"),
   openLogsFolder: () => invoke<void>("open_logs_folder"),
   workbenchTerminalOpen: (
     sessionId: string,
