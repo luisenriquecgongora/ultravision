@@ -5,6 +5,28 @@ import { columnBrief, columnSummary } from "./columnBrief";
 import { TerminalPanel } from "./TerminalPanel";
 import type { Project, ProjectStatus, Task, TaskApproval } from "./types";
 
+/** One gate waiting on the person, with Approve and Reject (also used by the board panel). */
+export function GateRow({ approval: ap, onDecided, onError }: {
+  approval: TaskApproval;
+  onDecided: (ap: TaskApproval, decision: "approved" | "rejected") => Promise<void>;
+  onError: (message: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const decide = async (decision: "approved" | "rejected") => {
+    setBusy(true);
+    try { await onDecided(ap, decision); }
+    catch (e: any) { onError(String(e?.message || e)); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div className="column-gate">
+      <span className="column-gate-text" title={ap.summary}>🚦 {ap.gateKey} → {ap.targetBranch || "?"}{ap.summary ? ` · ${ap.summary}` : ""}</span>
+      <button className="close-ticket" disabled={busy} onClick={() => decide("approved")}>Approve</button>
+      <button className="ghost" disabled={busy} onClick={() => decide("rejected")}>Reject</button>
+    </div>
+  );
+}
+
 /**
  * Column panel (click a board column's ⌨ button): in place of one ticket, a summary of every
  * ticket in the column (PR, CI, gates waiting, with Approve / Reject right here) and a terminal for
@@ -23,7 +45,6 @@ export function ColumnPanel({ project, column, tickets, approvals, prs, onClose,
 }) {
   const [columnTicket, setColumnTicket] = useState<Task | null>(null);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState("");
   const summary = useMemo(() => columnSummary(tickets, approvals, prs), [tickets, approvals, prs]);
 
   useEffect(() => {
@@ -35,13 +56,6 @@ export function ColumnPanel({ project, column, tickets, approvals, prs, onClose,
       .catch(e => { if (live) setError(String(e?.message || e)); });
     return () => { live = false; };
   }, [project.id, column.key]);
-
-  const decide = async (ap: TaskApproval, decision: "approved" | "rejected") => {
-    setBusy(ap.id);
-    try { await onDecided(ap, decision); }
-    catch (e: any) { setError(String(e?.message || e)); }
-    finally { setBusy(""); }
-  };
 
   return (
     <div className="column-panel">
@@ -80,13 +94,7 @@ export function ColumnPanel({ project, column, tickets, approvals, prs, onClose,
                       ? <button type="button" className={`pr-chip ${chip.tone}`} title={`${chip.title} · click to open on GitHub`} onClick={() => { api.openExternalUrl(pr.url).catch(() => {}); }}>{chip.text}</button>
                       : <span className={`pr-chip ${chip.tone}`} title={chip.title}>{chip.text}</span>)}
                   </div>
-                  {pending.map(ap => (
-                    <div key={ap.id} className="column-gate">
-                      <span className="column-gate-text" title={ap.summary}>🚦 {ap.gateKey} → {ap.targetBranch || "?"}{ap.summary ? ` · ${ap.summary}` : ""}</span>
-                      <button className="close-ticket" disabled={busy === ap.id} onClick={() => decide(ap, "approved")}>Approve</button>
-                      <button className="ghost" disabled={busy === ap.id} onClick={() => decide(ap, "rejected")}>Reject</button>
-                    </div>
-                  ))}
+                  {pending.map(ap => <GateRow key={ap.id} approval={ap} onDecided={onDecided} onError={setError} />)}
                 </li>
               );
             })}

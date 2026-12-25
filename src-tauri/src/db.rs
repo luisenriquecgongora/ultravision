@@ -3027,6 +3027,9 @@ pub fn list_projects() -> SqlResult<Vec<Project>> {
 /// counts and `next`; it exists so the column terminal gets a folder, a prompt file and history.
 pub const COLUMN_KIND: &str = "column";
 
+/// `column_terminals.status_key` of the whole board's terminal. Never a column: their keys are not empty.
+const BOARD_TERMINAL_KEY: &str = "";
+
 /// The ticket behind a column's terminal, created the first time the column's panel opens.
 pub fn column_ticket(project_id: &str, status_key: &str, actor: &str) -> Result<Task, String> {
     let conn = open().map_err(|e| e.to_string())?;
@@ -3034,8 +3037,33 @@ pub fn column_ticket(project_id: &str, status_key: &str, actor: &str) -> Result<
     let Some(st) = statuses.iter().find(|s| s.key == status_key) else {
         return Err(format!("column {status_key} is not on board {project_id}"));
     };
+    let title = format!("Column · {}", st.label);
+    let description = format!("Terminal for the {} column: review and merge the tickets in it.", st.label);
+    backing_ticket(&conn, project_id, status_key, status_key, title, description, actor)
+}
+
+/// The ticket behind the whole board's terminal, created the first time the board's panel opens.
+pub fn board_ticket(project_id: &str, actor: &str) -> Result<Task, String> {
+    let conn = open().map_err(|e| e.to_string())?;
+    let name: Option<String> = conn
+        .query_row("SELECT name FROM projects WHERE id=?1", params![project_id], |r| r.get(0))
+        .optional()
+        .map_err(|e| e.to_string())?;
+    let Some(name) = name else {
+        return Err(format!("board {project_id} not found"));
+    };
+    let statuses = project_statuses(&conn, project_id).map_err(|e| e.to_string())?;
+    let Some(first) = statuses.first() else {
+        return Err(format!("board {project_id} has no columns"));
+    };
+    let description = format!("Terminal for the whole {name} board: coordinate its tickets, without writing code.");
+    backing_ticket(&conn, project_id, BOARD_TERMINAL_KEY, &first.key, format!("Board · {name}"), description, actor)
+}
+
+/// The hidden ticket mapped to `key` in `column_terminals`, created when there is none yet.
+fn backing_ticket(conn: &Connection, project_id: &str, key: &str, status: &str, title: String, description: String, actor: &str) -> Result<Task, String> {
     let mapped: Option<String> = conn
-        .query_row("SELECT task_id FROM column_terminals WHERE project_id=?1 AND status_key=?2", params![project_id, status_key], |r| r.get(0))
+        .query_row("SELECT task_id FROM column_terminals WHERE project_id=?1 AND status_key=?2", params![project_id, key], |r| r.get(0))
         .optional()
         .map_err(|e| e.to_string())?;
     if let Some(id) = mapped {
@@ -3046,9 +3074,9 @@ pub fn column_ticket(project_id: &str, status_key: &str, actor: &str) -> Result<
     let task = create_task(
         TaskInput {
             project_id: Some(project_id.to_string()),
-            title: format!("Column · {}", st.label),
-            description: Some(format!("Terminal for the {} column: review and merge the tickets in it.", st.label)),
-            status: Some(status_key.to_string()),
+            title,
+            description: Some(description),
+            status: Some(status.to_string()),
             priority: None,
             kind: Some(COLUMN_KIND.into()),
             repo_path: None,
@@ -3068,7 +3096,7 @@ pub fn column_ticket(project_id: &str, status_key: &str, actor: &str) -> Result<
     .map_err(|e| e.to_string())?;
     conn.execute(
         "INSERT INTO column_terminals(project_id, status_key, task_id) VALUES(?1,?2,?3) ON CONFLICT(project_id, status_key) DO UPDATE SET task_id=excluded.task_id",
-        params![project_id, status_key, task.id],
+        params![project_id, key, task.id],
     )
     .map_err(|e| e.to_string())?;
     Ok(task)
@@ -3226,10 +3254,11 @@ pub struct ColumnTerminal {
 }
 
 /// Columns of a board that have a terminal ticket (for the factory view's column agents).
+/// The board's own terminal names no column, so it is left out.
 pub fn list_column_terminals(project_id: &str) -> SqlResult<Vec<ColumnTerminal>> {
     let conn = open()?;
-    let mut stmt = conn.prepare("SELECT status_key, task_id FROM column_terminals WHERE project_id=?1 ORDER BY status_key")?;
-    let rows = stmt.query_map(params![project_id], |r| Ok(ColumnTerminal { status_key: r.get(0)?, task_id: r.get(1)? }))?;
+    let mut stmt = conn.prepare("SELECT status_key, task_id FROM column_terminals WHERE project_id=?1 AND status_key<>?2 ORDER BY status_key")?;
+    let rows = stmt.query_map(params![project_id, BOARD_TERMINAL_KEY], |r| Ok(ColumnTerminal { status_key: r.get(0)?, task_id: r.get(1)? }))?;
     rows.collect()
 }
 
@@ -4369,6 +4398,30 @@ mod tests {
             assert!(get_task(&t.id).unwrap().is_some(), "the terminal can still open it");
             let listed = list_column_terminals(&p.id).unwrap();
             assert_eq!((listed.len(), listed[0].status_key.as_str(), listed[0].task_id.as_str()), (1, col.key.as_str(), t.id.as_str()));
+        });
+    }
+
+    #[test]
+    fn board_ticket_backs_one_terminal_per_board_and_stays_off_it() {
+        with_temp_db("board_ticket", || {
+            let board = |name: &str| create_project(ProjectInput { name: name.into(), description: None, paths: None, ticket_prefix: None }).expect("project");
+            let (a, b) = (board("Board A"), board("Board B"));
+            let col = project_statuses(&open().unwrap(), &a.id).unwrap()[0].key.clone();
+            let column = column_ticket(&a.id, &col, "user").expect("column ticket");
+            let t = board_ticket(&a.id, "user").expect("board ticket");
+            assert_eq!((t.kind.as_str(), t.title.as_str(), t.project_id.as_str()), (COLUMN_KIND, "Board · Board A", a.id.as_str()));
+            assert_eq!(board_ticket(&a.id, "user").expect("again").id, t.id, "one ticket per board");
+            assert_ne!(t.id, column.id, "not the first column's ticket");
+            assert_ne!(board_ticket(&b.id, "user").expect("other board").id, t.id);
+            assert!(board_ticket("PRJ-NOPE", "user").is_err());
+
+            assert!(list_tasks(None, None, None, Some(a.id.clone())).unwrap().is_empty(), "not a card");
+            assert_eq!(stats(Some(a.id.clone())).unwrap().total, 0, "not counted");
+            assert!(next_task(None, Some(a.id.clone()), None).unwrap().is_none(), "never handed out as work");
+            let listed = list_column_terminals(&a.id).unwrap();
+            assert_eq!((listed.len(), listed[0].task_id.as_str()), (1, column.id.as_str()), "not a column's agent");
+            let s = board_signals(&std::collections::HashMap::new(), &[t.id.clone()]).unwrap();
+            assert_eq!(s.terminal_boards.get(&t.id), Some(&a.id), "its terminal counts for the board");
         });
     }
 

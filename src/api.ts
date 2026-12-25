@@ -146,6 +146,7 @@ export const api = {
   setPeriodLink: (periodId: string, kind: "goal" | "task", itemId: string, on: boolean) =>
     invoke<import("./types").PlanPeriod | null>("set_period_link", { periodId, kind, itemId, on }),
   columnTicket: (projectId: string, statusKey: string) => invoke<import("./types").Task>("column_ticket", { projectId, statusKey }),
+  boardTicket: (projectId: string) => invoke<import("./types").Task>("board_ticket", { projectId }),
   listColumnTerminals: (projectId: string) => invoke<{ statusKey: string; taskId: string }[]>("list_column_terminals", { projectId }),
   /** A person accepts an agent's research proposal: it becomes an ordinary task. */
   acceptProposal: (id: string) => invoke<import("./types").Task | null>("accept_proposal", { id }),

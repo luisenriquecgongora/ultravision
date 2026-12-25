@@ -45,6 +45,8 @@ import { GraphMode, GraphView } from "./GraphView";
 import { EpicPanel } from "./EpicPanel";
 import { StepsPanel } from "./StepsPanel";
 import { ColumnPanel } from "./ColumnPanel";
+import { BoardTerminalPanel } from "./BoardTerminalPanel";
+import { BOARD_PANEL_KEY } from "./boardBrief";
 import { BoardTabSignal, useBoardSignals } from "./BoardTabSignal";
 import { terminalsOnBoard } from "./boardSignals";
 import { ResearchPanel } from "./ResearchPanel";
@@ -1862,6 +1864,15 @@ export default function App() {
                 onClick={() => setFeedOpen(o => !o)}
                 title="What agents and scripts did on this board: plans, notes, screenshots, column moves, approval requests"
               >🔔 Updates{feedUnread ? <b> {feedUnread}</b> : null}</button>
+              {scope === "tasks" && activeProject && feat("terminal") && (
+                <button
+                  type="button"
+                  className={`updates-button ${!selected && columnPanelKey === BOARD_PANEL_KEY ? "active" : ""}`}
+                  aria-pressed={!selected && columnPanelKey === BOARD_PANEL_KEY}
+                  title="Board panel: what needs you on this board, and one terminal whose agent coordinates all of it"
+                  onClick={() => { const open = !selected && columnPanelKey === BOARD_PANEL_KEY; setSelectedId(null); setColumnPanelKey(open ? null : BOARD_PANEL_KEY); }}
+                >⌨ Board</button>
+              )}
               {(stuckCount > 0 || stuckFilter) && (
                 <button
                   type="button"
@@ -2730,6 +2741,29 @@ export default function App() {
         </main>
 
         {!selected && columnPanelKey && activeProject && scope === "tasks" && (() => {
+          const decided = async (ap: TaskApproval, decision: "approved" | "rejected") => {
+            await api.decideTaskApproval(ap.id, decision, "");
+            showToast(decision === "approved" ? `Approved ${ap.gateKey} for ${ap.taskId}` : `Rejected ${ap.gateKey} for ${ap.taskId}`);
+            await refresh(null);
+          };
+          if (columnPanelKey === BOARD_PANEL_KEY) return (
+            <aside className="detail">
+              <BoardTerminalPanel
+                project={activeProject}
+                statuses={statuses}
+                tickets={projectTasks.filter(t => t.kind !== "column")}
+                approvals={approvals}
+                prs={ticketPrs}
+                tails={terminalTails}
+                terminalIds={terminalsOnBoard(boardSignals, activeProject.id)}
+                onClose={() => setColumnPanelKey(null)}
+                onOpenTicket={id => selectTask(id)}
+                onOpenColumn={setColumnPanelKey}
+                onDecided={decided}
+                onRunningChange={(id, alive) => setRunningTerminals(r => withRunning(r, id, alive))}
+              />
+            </aside>
+          );
           const column = statuses.find(st => st.key === columnPanelKey);
           if (!column) return null;
           return (
@@ -2742,11 +2776,7 @@ export default function App() {
                 prs={ticketPrs}
                 onClose={() => setColumnPanelKey(null)}
                 onOpenTicket={id => selectTask(id)}
-                onDecided={async (ap, decision) => {
-                  await api.decideTaskApproval(ap.id, decision, "");
-                  showToast(decision === "approved" ? `Approved ${ap.gateKey} for ${ap.taskId}` : `Rejected ${ap.gateKey} for ${ap.taskId}`);
-                  await refresh(null);
-                }}
+                onDecided={decided}
                 onRunningChange={(id, alive) => setRunningTerminals(r => withRunning(r, id, alive))}
               />
             </aside>
