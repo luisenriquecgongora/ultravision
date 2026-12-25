@@ -83,7 +83,7 @@ export function InboxView({
     return (
       <span
         className="mono"
-        style={{ color: "#7c3aed", fontSize: 11 }}
+        style={{ color: "var(--purple-fg)", fontSize: 11 }}
         title={parent ? `Part of ${parent.id}: ${parent.title}` : `Part of ${t.parentId}`}
       >
         ↳ {t.parentId}
@@ -96,7 +96,7 @@ export function InboxView({
       {gates.length > 0 && (
         <section className="inbox-section">
           <div className="inbox-section-head">
-            <span className="inbox-section-title" style={{ color: "#92400E" }}>
+            <span className="inbox-section-title" style={{ color: "var(--warn-fg)" }}>
               ⏳ Confirmation Gates Needed
             </span>
             <span className="pill">{gates.length}</span>
@@ -125,14 +125,14 @@ export function InboxView({
                     {pendingGates.map(ap => (
                       <div key={ap.id} className="inbox-gate-box" onClick={e => e.stopPropagation()}>
                         <div className="inbox-gate-meta">
-                          <span className="pill" style={{ borderColor: "#F59E0B", color: "#92400E" }}>{ap.gateKey}</span>
+                          <span className="pill" style={{ borderColor: "var(--warn-line)", color: "var(--warn-fg)" }}>{ap.gateKey}</span>
                           {ap.targetBranch && (
-                            <span className="pill" style={{ borderColor: "#F59E0B", color: "#92400E" }}>
+                            <span className="pill" style={{ borderColor: "var(--warn-line)", color: "var(--warn-fg)" }}>
                               → {ap.targetBranch}
                             </span>
                           )}
                           {ap.commitSha && <span className="mono muted">{ap.commitSha.slice(0, 8)}</span>}
-                          {ap.summary && <span style={{ color: "#451A03" }}>{ap.summary}</span>}
+                          {ap.summary && <span style={{ color: "var(--warn-fg)" }}>{ap.summary}</span>}
                         </div>
                         <div className="inbox-row-actions">
                           <button
@@ -147,7 +147,7 @@ export function InboxView({
                           <button
                             type="button"
                             className="ghost"
-                            style={{ color: "var(--red)", borderColor: "#E8B4AE", padding: "3px 9px", fontSize: 11 }}
+                            style={{ color: "var(--red)", borderColor: "var(--danger-line)", padding: "3px 9px", fontSize: 11 }}
                             disabled={busyKey === ap.id}
                             onClick={() => runAction(ap.id, () => onDecideGate(ap, "rejected"))}
                           >
@@ -249,14 +249,14 @@ export function InboxView({
                       <PriorityBadge priority={task.priority} quiet />
                       <span className="mono muted" style={{ fontSize: 11 }}>{task.id}</span>
                       {task.kind === "epic" && (
-                        <span className="badge" style={{ borderColor: "#7c3aed", color: "#7c3aed" }}>epic</span>
+                        <span className="badge" style={{ borderColor: "var(--purple-fg)", color: "var(--purple-fg)" }}>epic</span>
                       )}
                       {renderParentChip(task)}
                       <strong className="inbox-row-title">{task.title}</strong>
                     </div>
                     <div className="inbox-row-meta">
                       {isOrphan ? (
-                        <span className="badge" style={{ borderColor: "#F2C6C2", background: "#FFF1F0", color: "#B42318" }}>
+                        <span className="badge" style={{ borderColor: "var(--danger-line)", background: "var(--danger-bg)", color: "var(--red)" }}>
                           unknown status: {task.status}
                         </span>
                       ) : st ? (

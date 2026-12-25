@@ -172,7 +172,7 @@ export function EpicsView({
         <span className="epic-child-badges" onClick={e => e.stopPropagation()}>
           {hasGate && <span className="gate-card-badge">⏳ Gate</span>}
           {child.claimedBy && (
-            <span className="badge" style={{ borderColor: "#F0C9B5", background: "#FFF4ED", color: "#9A3412" }}>
+            <span className="badge" style={{ borderColor: "var(--orange-line)", background: "var(--orange-bg)", color: "var(--orange-fg)" }}>
               {child.claimedBy}
             </span>
           )}
@@ -285,7 +285,7 @@ export function EpicsView({
                     >
                       {isOpen ? "▾" : "▸"}
                     </button>
-                    <span className="badge" style={{ borderColor: "#7c3aed", color: "#7c3aed" }}>epic</span>
+                    <span className="badge" style={{ borderColor: "var(--purple-fg)", color: "var(--purple-fg)" }}>epic</span>
                     <PriorityBadge priority={epic.priority} quiet />
                     <span className="mono muted" style={{ fontSize: 11 }}>{epic.id}</span>
                     <strong className="epic-title">{epic.title}</strong>
@@ -329,17 +329,17 @@ export function EpicsView({
                       <span className="gate-card-badge">⏳ {breakdown.pendingGates} gate{breakdown.pendingGates > 1 ? "s" : ""}</span>
                     )}
                     {breakdown.blocked > 0 && (
-                      <span className="badge" style={{ borderColor: "#E8B4AE", background: "#FDF1EF", color: "#8A1C13" }}>
+                      <span className="badge" style={{ borderColor: "var(--danger-line)", background: "var(--danger-bg)", color: "var(--danger-fg)" }}>
                         {breakdown.blocked} blocked
                       </span>
                     )}
                     {breakdown.inMotion > 0 && (
-                      <span className="badge" style={{ borderColor: "#F0C9B5", background: "#FFF4ED", color: "#9A3412" }}>
+                      <span className="badge" style={{ borderColor: "var(--orange-line)", background: "var(--orange-bg)", color: "var(--orange-fg)" }}>
                         {breakdown.inMotion} active
                       </span>
                     )}
                     {breakdown.review > 0 && (
-                      <span className="badge" style={{ borderColor: "#D6BCFA", background: "#FAF5FF", color: "#6B46C1" }}>
+                      <span className="badge" style={{ borderColor: "var(--purple-line)", background: "var(--purple-bg)", color: "var(--purple-fg)" }}>
                         {breakdown.review} review
                       </span>
                     )}
