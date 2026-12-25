@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.24.0](https://github.com/luisenriquecgongora/ultravision/compare/v0.23.0...v0.24.0) (2026-12-25)
+
+
+### Features
+
+* **tauri:** save files dropped on a terminal ([cf800d1](https://github.com/luisenriquecgongora/ultravision/commit/cf800d11fd7fca713c00d709bbb482e780c58c84))
+* **ui:** accept file drops on terminals ([f56b60f](https://github.com/luisenriquecgongora/ultravision/commit/f56b60f7984e2a8a28bc917bea33584041f01a34))
+* **ui:** add terminal file drop helpers ([9064081](https://github.com/luisenriquecgongora/ultravision/commit/90640819daa4bd664e326193eff726ef33dad6c1))
+* **ui:** drop files on terminals ([8caa28e](https://github.com/luisenriquecgongora/ultravision/commit/8caa28ea467da64fdad05b69662d40fc99ff2444))
+
 ## [0.23.0](https://github.com/luisenriquecgongora/ultravision/compare/v0.22.0...v0.23.0) (2026-12-25)
 
 
