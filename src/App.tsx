@@ -602,6 +602,8 @@ export default function App() {
     if (selected && kind && markSeen(localStorage, selected, kind)) setSeenActivity(readSeen(localStorage));
   }, [selected?.id, selected?.planEventId, selected?.screenEventId, selected?.updateEventId, detailTab]); // eslint-disable-line
   const activeProject = useMemo(() => projects.find(p => p.id === activeProjectId) || projects[0] || null, [projects, activeProjectId]);
+  // A column key means another column on another board, so its panel closes with the board.
+  useEffect(() => { setColumnPanelKey(null); }, [activeProject?.id]);
   // Boards offered in tabs, the switcher and the HQ tower (Underground boards only when shown).
   const navProjects = useMemo(() => shownProjects(projects, showUnderground, activeProject?.id || null), [projects, showUnderground, activeProject?.id]);
   const boardTabGroups = useMemo(() => groupBoardTabs(navProjects, boardPins), [navProjects, boardPins]);
