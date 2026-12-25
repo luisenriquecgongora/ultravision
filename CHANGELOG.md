@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.27.1](https://github.com/luisenriquecgongora/ultravision/compare/v0.27.0...v0.27.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **ui:** clear a stuck column highlight ([83864c8](https://github.com/luisenriquecgongora/ultravision/commit/83864c8f3a2148ffd92c0ad882de70265f101794))
+* **ui:** clear a stuck column highlight ([c0cc37d](https://github.com/luisenriquecgongora/ultravision/commit/c0cc37dea83b298ac719d8b54ea9fe86ec7cc630))
+
 ## [0.27.0](https://github.com/luisenriquecgongora/ultravision/compare/v0.26.0...v0.27.0) (2026-12-25)
 
 
